@@ -324,13 +324,15 @@ function bandChart(r,W){
   // THE TWO ADD LINES (2026-12-15): long adds under zB, short adds over zT, where
   // zB/zT sit EDGE from the band midpoint. Drawn only while there is a band.
   const ef=((r.cfg||{}).edge_frac)||0, zqB=[], zqT=[];
+  const esf=((r.cfg||{}).edge_short_frac??ef)||0;   // the SHORT line's own distance (2026-12-15)
   // EDGE 0 (2026-12-15): ONE line, the band midpoint - long adds under it, short over it
   for(const x of tr) if(x[2]>0&&x[3]>0&&x[2]>x[3]){
     const sp=x[2]-x[3];
     zqB.push([sx(x[0]),sy(Math.max(lo,Math.min(hi,x[3]+sp*(0.5-ef))))]);
-    zqT.push([sx(x[0]),sy(Math.max(lo,Math.min(hi,x[3]+sp*(0.5+ef))))]);
+    zqT.push([sx(x[0]),sy(Math.max(lo,Math.min(hi,x[3]+sp*(0.5+esf))))]);
   }
-  const zqF=ef<=0?"mid":Math.abs(ef-0.25)<0.01?"1/4":Math.abs(ef-1/6)<0.01?"1/3":"zone";
+  const zqFT="top "+((0.5-esf)*100).toFixed(0)+"%";
+  const zqF=Math.abs(ef-esf)>0.001?"bottom "+((0.5-ef)*100).toFixed(0)+"%":ef<=0?"mid":Math.abs(ef-0.25)<0.01?"1/4":Math.abs(ef-1/6)<0.01?"1/3":((0.5-ef)*100).toFixed(0)+"%";
   // the NO-ADD zone between the two add lines gets its own (amber) fill, 2026-12-15
   const noadd=(ef>0&&zqB.length>1)?path(zqT)+"L"+[...zqB].reverse().map(p=>p[0].toFixed(1)+" "+p[1].toFixed(1)).join("L")+"Z":"";
   const poly=zone.length>1?path(zone)+"L"+zoneB.reverse().map(p=>p[0].toFixed(1)+" "+p[1].toFixed(1)).join("L")+"Z":"";
@@ -457,7 +459,7 @@ function bandChart(r,W){
     ${zqB.length>1?`<path d="${path(zqB)}" fill="none" stroke="#c9d1d9" stroke-width="1"
       stroke-opacity=".75" stroke-dasharray="3 3"><title>${ef>0?`long add line (${zqF}) - long adds only under it`:"band midpoint (EDGE 0) - long adds under it, short adds over it"}</title></path>
     ${ef>0?`<path d="${path(zqT)}" fill="none" stroke="#c9d1d9" stroke-width="1"
-      stroke-opacity=".75" stroke-dasharray="3 3"><title>short add line (${zqF}) - short adds only over it</title></path>`:""}`:""}
+      stroke-opacity=".75" stroke-dasharray="3 3"><title>short add line (${Math.abs(ef-esf)>0.001?zqFT:zqF}) - short adds only over it</title></path>`:""}`:""}
     ${lotl}
     <path d="${path(px)}" fill="none" stroke="#5aa9e6" stroke-width="1.7"/>
     ${links}${halo}${marks}${clabels}${ends}
@@ -468,7 +470,7 @@ function bandChart(r,W){
     <span><i style="background:#e05a5a"></i>CB short</span>
     <span><i style="background:#8b7ff0"></i>the band - inside it both legs are underwater</span>
     ${noadd?`<span><i style="background:#6b5a35"></i>no-add zone (middle of the band)</span>`:""}
-    ${zqB.length>1?`<span><i style="background:#c9d1d9;height:1px"></i>${ef>0?`${zqF} add lines (thin dashed) - long adds under the lower, short over the upper`:"band midpoint (thin dashed) - long adds under it, short adds over it"}</span>`:""}
+    ${zqB.length>1?`<span><i style="background:#c9d1d9;height:1px"></i>${ef>0?`${Math.abs(ef-esf)>0.001?zqF+" / "+zqFT:zqF} add lines (thin dashed) - long adds under the lower, short over the upper`:"band midpoint (thin dashed) - long adds under it, short adds over it"}</span>`:""}
     <span><i style="background:#44d396;height:1px"></i>long lot exits (dashed)</span>
     <span><i style="background:#e05a5a;height:1px"></i>short lot exits (dashed)</span>
   </div>
@@ -647,8 +649,8 @@ function meter(r){
       <div style="margin-top:8px">${takeLines()}</div>`;
   }
 
-  const span=hi-lo,e=c.edge_frac||0;
-  const zB=lo+span*(0.5-e),zT=lo+span*(0.5+e);  // the two zone boundaries
+  const span=hi-lo,e=c.edge_frac||0,es=(c.edge_short_frac??e)||0;
+  const zB=lo+span*(0.5-e),zT=lo+span*(0.5+es);  // the two zone boundaries
   const ZO=e<=0?"half":Math.abs(e-0.25)<0.01?"quarter":Math.abs(e-1/6)<0.01?"third":"zone";
   const ZM=Math.abs(e-0.25)<0.01?"half":Math.abs(e-1/6)<0.01?"third":"zone";
   const ZF=Math.abs(e-0.25)<0.01?"1/4":Math.abs(e-1/6)<0.01?"1/3":((0.5-e)*100).toFixed(0)+"%";
