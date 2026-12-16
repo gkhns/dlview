@@ -58,6 +58,16 @@ tbody tr:hover{background:var(--panel2)}
 /* the OPEN PAIR's net - the figure that answers "is this pair up", as against the
    lifetime TOTAL beside it. Called out in both places it appears. */
 .tile.hero{border-color:var(--accent);background:rgba(139,127,240,.10)}
+/* TRAILING highlight (2026-12-16) */
+.panel.trail{border-color:#f0b445;background:linear-gradient(180deg,rgba(240,180,69,.10),rgba(240,180,69,.03))}
+.panel.trail h2{color:#f0b445}
+.tile.trail{border-color:#f0b445;background:rgba(240,180,69,.12)}
+.tile.trail .v{color:#f0b445;font-weight:600}
+tr.trail td{background:rgba(240,180,69,.13)}
+.trc{color:#f0b445;font-weight:600}
+.tbar{position:relative;height:8px;width:150px;background:#1b222c;border-radius:4px;display:inline-block;vertical-align:middle}
+.tbar i{position:absolute;top:0;bottom:0;border-radius:4px}
+.tbar b{position:absolute;top:-3px;bottom:-3px;width:2px;background:#fff}
 .tile.hero .v{font-size:17px;font-weight:600}
 .hlcell{box-shadow:inset 0 0 0 1px var(--accent);background:rgba(139,127,240,.10);
         border-radius:4px;font-size:14px}
@@ -160,6 +170,7 @@ window.fetch=async function(u,o){
   <div class="tot">open legs <b id="t-open">-</b></div>
   <div class="tot">total <b id="t-net">-</b></div>
   <div class="tot">long <b id="t-long">-</b> / short <b id="t-short">-</b></div>
+  <div class="tot">trailing <b id="t-trail" class="trc">-</b></div>
   <div class="tot">account <b id="t-acct">-</b><span id="t-acct-age" class="faint"></span></div>
   <div id="clock"></div>
 </header>
@@ -167,6 +178,7 @@ window.fetch=async function(u,o){
   <div id="warn"></div>
   <div id="topchart"></div>
   <div class="panel"><h2>Fleet</h2><table id="fleet"><thead></thead><tbody></tbody></table></div>
+  <div id="trailpanel"></div>
   <div id="tabs"></div>
   <div id="card"></div>
 </main>
@@ -874,7 +886,7 @@ function lotTable(r){
     return L.lots.map((l,i)=>{
       const rest=i===0&&L.tp&&L.tp.px>0;
       const prog=Math.max(0,Math.min(100,(l.pct/r.cfg.take_pct)*100));
-      return `<tr>
+      return `<tr class="${l.armed?"trail":""}">
         <td>${i===0?(a==="L"?"LONG":"SHORT"):""}</td>
         <td class="dim">${i+1} of ${L.lots.length}</td>
         <td>${f0(l.usd)}</td><td class="px">${fpx(l.px)}</td>
@@ -890,10 +902,11 @@ function lotTable(r){
   return `<table><thead><tr><th>leg</th><th>lot</th><th>size</th><th>entry</th>
     <th>its take</th><th>move needed</th><th>net % now (of ${r.cfg.take_pct}%)</th><th>held</th>
     <th>order</th></tr></thead><tbody>${rows}</tbody></table>
-    ${(r.cfg.trail||{}).on?`<div style="margin-top:6px;color:#f0b445">TRAILING TAKE: a lot is armed at
-    +${r.cfg.trail.start}% net, then sold ${r.cfg.trail.room}% back from its best - never under
-    +${r.cfg.trail.floor}% (if it falls under that before selling, the trailing comes off and it waits
-    for +${r.cfg.trail.start}% again). "its take" is the arming price, or the sell price once armed.</div>`:""}
+    ${(r.cfg.trail||{}).on?`<div style="margin-top:6px;color:#f0b445">TRAILING TAKE: ${["L","S"].map(a=>{
+      const t=r.cfg.trail[a]||[r.cfg.trail.start,r.cfg.trail.room,r.cfg.trail.floor];
+      return `${a==="L"?"LONG":"SHORT"} armed at +${t[0]}% net, sold ${t[1]}% back from its best, never under +${t[2]}%`;}).join("; ")}
+    (if a lot falls under its floor before selling, the trailing comes off and it waits to be armed again).
+    "its take" is the arming price, or the sell price once armed.</div>`:""}
     <div class="faint" style="margin-top:6px">V3: each add is its own lot and is closed on its own
     at +${r.cfg.take_pct}% net of its own cost - the rest of the leg stays open. A leg that came
     over from V2 is ONE lot until it is taken. The resting (maker) take sits on the nearest lot;
@@ -1278,6 +1291,13 @@ function card(r){
              +`${r.compresses} so far`, c.cooldown_by_hand?"warnc":"")}
       ${tile("nearest liq",nl<99?nl.toFixed(2)+"%":"-","no stop loss in this bot",
              nl<3?"dn":nl<5?"warnc":"dim")}
+      ${(()=>{const a=[...r.L.lots.map(l=>({...l,a:"L"})),...r.S.lots.map(l=>({...l,a:"S"}))].filter(l=>l.armed);
+        if(!(c.trail||{}).on) return "";
+        const best=a.length?a.reduce((x,y)=>y.pk>x.pk?y:x):null;
+        return `<div class="tile ${a.length?"trail":""}"><div class="k">trailing</div>
+          <div class="v">${a.length?a.length+" armed":"none"}</div>
+          <div class="s">${best?`best: ${best.a==="L"?"long":"short"} peak +${best.pk.toFixed(2)}%, sells +${best.stop.toFixed(2)}%`
+            :`long arms +${trailOf(r,"L")[0]}% · short +${trailOf(r,"S")[0]}%`}</div></div>`;})()}
       ${tile("unit",f2(c.size_usd),`take +${c.take_pct}%${r.v3?" per add":""} · re-entry ${c.reentry_frac}x`)}
       ${(()=>{const n=r.cb_edge.L[0]+r.cb_edge.S[0], t=r.cb_edge.L[1]+r.cb_edge.S[1];
         return tile("maker edge", n?((t/n>=0?"+":"")+(t/n).toFixed(3)+"%"):"-",
@@ -1302,6 +1322,7 @@ function card(r){
 
   <div class="panel"><h2>The band right now</h2>${meter(r)}</div>
   <div class="panel"><h2>Both legs</h2>${legTable(r)}</div>
+  ${((c.trail||{}).on&&[...r.L.lots,...r.S.lots].some(l=>l.armed))?trailPanel([r]):""}
   ${r.v3?`<div class="panel"><h2>Open lots - each one has its own take</h2>${lotTable(r)}</div>`:""}
   ${plChart(r,W)?`<div class="panel"><h2>Banked, open legs and total over time</h2>
      ${plChart(r,W)}</div>`:""}
@@ -1342,6 +1363,54 @@ async function newPair(coin){
   }catch(e){ alert(coin+": refused - "+e.message); }
   finally{ NPBUSY=false; }
 }
+// ---- TRAILING (2026-12-16): every armed lot in the fleet, highlighted ----------------------
+function trailOf(r,a){ const t=(r.cfg||{}).trail||{}; return t[a]||[t.start,t.room,t.floor]; }
+function trailBar(l,r,a){
+  // floor .. peak, with the sell line (amber) and where net is now (white)
+  const fl=trailOf(r,a)[2], hi=Math.max(l.pk,l.pct,l.stop)+0.05, span=(hi-fl)||1;
+  const x=v=>Math.max(0,Math.min(100,(v-fl)/span*100));
+  return `<span class="tbar" title="floor +${fl}% ... peak +${l.pk.toFixed(2)}%">
+    <i style="left:0;width:${x(l.stop)}%;background:rgba(224,90,90,.45)"></i>
+    <i style="left:${x(l.stop)}%;width:${x(l.pk)-x(l.stop)}%;background:rgba(240,180,69,.65)"></i>
+    <b style="left:${x(l.pct)}%"></b></span>`;
+}
+function trailRows(rows){
+  const out=[],near=[];
+  for(const r of rows){ if(r.error||!((r.cfg||{}).trail||{}).on) continue;
+    for(const a of ["L","S"]) for(const l of (r[a].lots||[])){
+      if(l.armed) out.push({r,a,l});
+      else { const st=trailOf(r,a)[0]; if(l.pct>=st-0.15) near.push({r,a,l,st}); } } }
+  out.sort((x,y)=>(x.l.pct-x.l.stop)-(y.l.pct-y.l.stop));          // closest to selling first
+  near.sort((x,y)=>(y.l.pct-y.st)-(x.l.pct-x.st));
+  return {out,near};
+}
+function trailPanel(rows){
+  const {out,near}=trailRows(rows);
+  const head=`<tr><th>bot</th><th>leg</th><th>lot</th><th>entry</th><th>net now</th><th>peak</th>
+    <th>sells at</th><th>cushion</th><th>floor · sell · peak</th><th>if sold now</th></tr>`;
+  const body=out.map(({r,a,l})=>`<tr class="trail" onclick="pick('${esc(r.ticker)}')" style="cursor:pointer">
+    <td class="tick">${esc(r.ticker)}</td><td class="${a==="L"?"up":"dn"}">${a==="L"?"LONG":"SHORT"}</td>
+    <td>${f0(l.usd)}</td><td class="px">${fpx(l.px)}</td>
+    <td class="trc">+${l.pct.toFixed(2)}%</td><td class="up">+${l.pk.toFixed(2)}%</td>
+    <td><b>${fpx(l.stop_px)}</b> <span class="faint">(+${l.stop.toFixed(2)}%)</span></td>
+    <td class="${l.pct-l.stop<0.05?"warnc":"dim"}">${(l.pct-l.stop).toFixed(2)}%</td>
+    <td>${trailBar(l,r,a)}</td>
+    <td class="up">${fs(l.usd*l.pct/100)}</td></tr>`).join("");
+  const nb=near.slice(0,8).map(({r,a,l,st})=>`<span style="margin-right:14px" class="dim">
+    <b class="tick">${esc(r.ticker)}</b> ${a==="L"?"long":"short"} ${f0(l.usd)} +${l.pct.toFixed(2)}%
+    <span class="faint">(arms at +${st}%)</span></span>`).join("");
+  const sum=out.reduce((t,x)=>t+x.l.usd*x.l.pct/100,0);
+  return `<div class="panel trail"><h2>Trailing now &nbsp;·&nbsp; ${out.length} lot${out.length!==1?"s":""} armed
+    ${out.length?`&nbsp;·&nbsp; worth ${fs(sum)} if all sold now`:""}</h2>
+    ${out.length?`<table><thead>${head}</thead><tbody>${body}</tbody></table>`
+      :`<div class="faint">No lot is armed right now.</div>`}
+    ${nb?`<div style="margin-top:8px"><span class="faint">close to arming:</span> ${nb}</div>`:""}
+    <div class="faint" style="margin-top:6px">${["L","S"].map(a=>{const r0=rows.find(x=>!x.error&&((x.cfg||{}).trail||{}).on);
+      if(!r0) return ""; const t=trailOf(r0,a);
+      return `${a==="L"?"LONG":"SHORT"}: arms at +${t[0]}%, sells ${t[1]}% back from its peak, never under +${t[2]}%`;}).join(" &nbsp;|&nbsp; ")}.
+      Cushion = how far net can still fall before it sells. Click a row to open that bot.</div></div>`;
+}
+
 function render(){
   const d=DATA; if(!d) return;
   $("#t-banked").textContent=fs(d.banked);
@@ -1360,6 +1429,8 @@ function render(){
   $("#warn").innerHTML=d.warn.length
     ?`<div class="warn">${d.warn.map(w=>`<div>${esc(w)}</div>`).join("")}</div>`:"";
   fleet(d.rows);
+  { const {out}=trailRows(d.rows); $("#t-trail").textContent=out.length?out.length+" lots":"0";
+    $("#trailpanel").innerHTML=trailPanel(d.rows); }
   const live=d.rows.filter(r=>!r.error);
   if(!live.length){ $("#tabs").innerHTML=""; $("#topchart").innerHTML="";
     $("#card").innerHTML='<div class="panel faint">No DL_crypto state files in state/ yet. '
