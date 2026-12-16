@@ -229,7 +229,8 @@ function fleet(rows){
       <td class="${cls(r.open_net)}">${fs(r.open_net)}</td>
       <td class="${cls(r.pair_net)}"><b>${fs(r.pair_net)}</b></td>
       <td class="dim">${r.takes.L}L / ${r.takes.S}S</td>
-      <td class="dim">${r.v3?`${r.L.lots.length}L / ${r.S.lots.length}S`:"-"}</td>
+      <td class="dim">${r.v3?`${r.L.lots.length}L / ${r.S.lots.length}S`:"-"}${(()=>{const n=[...r.L.lots,...r.S.lots].filter(l=>l.armed).length;
+        return n?` <span style="color:#f0b445" title="lots armed by the trailing take">${n} trail</span>`:"";})()}</td>
       <td class="dim">${r.compresses} <span class="faint">(${f0(r.compress_usd)})</span>
         ${(r.cb_skips.L+r.cb_skips.S)?`<span class="warnc">${r.cb_skips.L+r.cb_skips.S} skip</span>`:""}</td>
       <td class="${nl<3?"dn":nl<5?"warnc":"dim"}">${nl<99?nl.toFixed(1)+"%":"-"}</td>
@@ -425,6 +426,15 @@ function bandChart(r,W){
   let lotl="",lotUp=0,lotDn=0;
   for(const a of ["L","S"]) for(const l of (((r[a]||{}).lots)||[])){
     if(!(l.take>0)) continue;
+    if(l.armed&&l.stop_px>0){            // TRAILING (2026-12-16): the line is where it SELLS
+      if(l.stop_px>hi||l.stop_px<lo) continue;
+      const ys=sy(l.stop_px).toFixed(1);
+      lotl+=`<line x1="${PL}" y1="${ys}" x2="${W-PR}" y2="${ys}" stroke="#f0b445" stroke-width="1.3"
+        stroke-opacity=".95"><title>TRAILING ${a==="L"?"long":"short"} lot ${f0(l.usd)} @ ${fpx(l.px)}:
+        peak +${l.pk.toFixed(2)}%, sells if it falls back to ${fpx(l.stop_px)} (+${l.stop.toFixed(2)}% net)</title></line>
+        <text x="${PL+4}" y="${(+ys-3).toFixed(1)}" fill="#f0b445" font-size="9">TRAIL ${a} +${l.stop.toFixed(2)}%</text>`;
+      continue;
+    }
     if(l.take>hi){ lotUp++; continue; }
     if(l.take<lo){ lotDn++; continue; }
     const y=sy(l.take).toFixed(1);
@@ -868,16 +878,22 @@ function lotTable(r){
         <td>${i===0?(a==="L"?"LONG":"SHORT"):""}</td>
         <td class="dim">${i+1} of ${L.lots.length}</td>
         <td>${f0(l.usd)}</td><td class="px">${fpx(l.px)}</td>
-        <td class="px"><b>${fpx(l.take)}</b></td>
+        <td class="px"><b>${fpx(l.armed?l.stop_px:l.take)}</b>${l.armed?` <span style="color:#f0b445">TRAIL</span>`:""}</td>
         <td class="dim">${mv(r.px,l.take)}</td>
         <td class="${cls(l.pct)}">${pc(l.pct)}
           <div class="bar"><i style="width:${prog}%;background:${l.pct>=0?"#3fb27f":"#e05a5a"}"></i></div></td>
         <td class="dim">${l.t>0?dur(r.t_now-l.t):"-"}</td>
-        <td class="${rest?"k-compress":"faint"}">${rest?`take resting at ${fpx(L.tp.px)}`:"-"}</td></tr>`;
+        <td class="${l.armed?"":rest?"k-compress":"faint"}" ${l.armed?'style="color:#f0b445"':""}>${l.armed
+          ?`trailing: peak +${l.pk.toFixed(2)}%, sells at +${l.stop.toFixed(2)}%`
+          :rest?`take resting at ${fpx(L.tp.px)}`:"-"}</td></tr>`;
     }).join("");}).join("");
   return `<table><thead><tr><th>leg</th><th>lot</th><th>size</th><th>entry</th>
     <th>its take</th><th>move needed</th><th>net % now (of ${r.cfg.take_pct}%)</th><th>held</th>
     <th>order</th></tr></thead><tbody>${rows}</tbody></table>
+    ${(r.cfg.trail||{}).on?`<div style="margin-top:6px;color:#f0b445">TRAILING TAKE: a lot is armed at
+    +${r.cfg.trail.start}% net, then sold ${r.cfg.trail.room}% back from its best - never under
+    +${r.cfg.trail.floor}% (if it falls under that before selling, the trailing comes off and it waits
+    for +${r.cfg.trail.start}% again). "its take" is the arming price, or the sell price once armed.</div>`:""}
     <div class="faint" style="margin-top:6px">V3: each add is its own lot and is closed on its own
     at +${r.cfg.take_pct}% net of its own cost - the rest of the leg stays open. A leg that came
     over from V2 is ONE lot until it is taken. The resting (maker) take sits on the nearest lot;
