@@ -1,0 +1,1366 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>(view) DL - dual-leg compression</title>
+<style>
+:root{
+  --bg:#0e1116; --panel:#151a21; --panel2:#1b212a; --line:#242c37;
+  --ink:#dde3ea; --dim:#8a95a3; --faint:#5c6673;
+  --up:#3fb27f; --dn:#e05a5a; --warn:#d9a13b; --px:#5aa9e6; --accent:#8b7ff0;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);
+     font:12px/1.35 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+header{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;
+       padding:7px 14px;border-bottom:1px solid var(--line);background:var(--panel)}
+h1{margin:0;font-size:13px;letter-spacing:.06em;font-weight:600}
+h1 span{color:var(--faint);font-weight:400;letter-spacing:0}
+.tot{color:var(--dim)} .tot b{color:var(--ink);font-weight:600}
+#clock{margin-left:auto;color:var(--faint)}
+main{padding:9px 14px 22px}
+.warn{background:#2a1f13;border:1px solid #4a3718;color:var(--warn);
+      padding:6px 10px;border-radius:6px;margin-bottom:8px}
+.warn div+div{margin-top:3px}
+table{border-collapse:collapse;width:100%}
+th,td{padding:3px 7px;text-align:right;white-space:nowrap}
+th{color:var(--faint);font-weight:500;border-bottom:1px solid var(--line);
+   text-align:right;font-size:10px;letter-spacing:.03em;text-transform:uppercase}
+td:first-child,th:first-child{text-align:left}
+tbody tr{border-bottom:1px solid #1b2128}
+tbody tr:hover{background:var(--panel2)}
+.up{color:var(--up)} .dn{color:var(--dn)} .dim{color:var(--dim)} .faint{color:var(--faint)}
+.warnc{color:var(--warn)} .px{color:var(--px)}
+.tick{cursor:pointer;color:var(--ink);font-weight:600}
+.tick:hover{text-decoration:underline}
+/* the fleet's first column is the expand caret, so the ticker is the second cell
+   and needs the left alignment that td:first-child would otherwise have given it */
+#fleet td:nth-child(2),#fleet th:nth-child(2){text-align:left}
+.xcell{cursor:pointer;color:var(--faint);width:14px;padding-right:0;
+       user-select:none;-webkit-user-select:none}
+.xcell:hover{color:var(--ink)}
+.exprow:hover{background:transparent}
+.exprow>td{text-align:left;white-space:normal;background:var(--panel2);
+           padding:2px 10px 9px 24px;border-bottom:1px solid var(--line)}
+.exprow h3{margin:0 0 5px;font-size:10px;color:var(--faint);font-weight:500;
+           letter-spacing:.04em;text-transform:uppercase}
+#tabs{display:flex;gap:5px;flex-wrap:wrap;margin:10px 0 7px}
+.tab{padding:3px 10px;border:1px solid var(--line);border-radius:12px;
+     color:var(--dim);cursor:pointer;background:var(--panel)}
+.tab.on{color:var(--ink);border-color:var(--accent);background:var(--panel2)}
+.tab.off{opacity:.5}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:8px;
+       padding:9px 11px;margin-bottom:8px}
+.panel h2{margin:0 0 6px;font-size:10px;letter-spacing:.08em;text-transform:uppercase;
+          color:var(--faint);font-weight:500}
+.tiles{display:flex;gap:7px;flex-wrap:wrap}
+.npbtn{margin-top:6px;background:#2a1f12;color:#f0b445;border:1px solid #6b5023;border-radius:4px;
+  font:600 11px/1 inherit;padding:4px 9px;cursor:pointer}
+.npbtn:hover{background:#3a2a14}
+/* the OPEN PAIR's net - the figure that answers "is this pair up", as against the
+   lifetime TOTAL beside it. Called out in both places it appears. */
+.tile.hero{border-color:var(--accent);background:rgba(139,127,240,.10)}
+.tile.hero .v{font-size:17px;font-weight:600}
+.hlcell{box-shadow:inset 0 0 0 1px var(--accent);background:rgba(139,127,240,.10);
+        border-radius:4px;font-size:14px}
+.tile{background:var(--panel2);border:1px solid var(--line);border-radius:6px;
+      padding:6px 9px;min-width:94px}
+.tile .k{color:var(--faint);font-size:9px;letter-spacing:.06em;text-transform:uppercase}
+.tile .v{font-size:15px;margin-top:2px}
+.tile .s{color:var(--faint);font-size:10px}
+.meter{position:relative;height:60px;margin:6px 0 3px;
+       border-left:1px solid var(--line);border-right:1px solid var(--line)}
+.meter .zb,.meter .zt{position:absolute;top:21px;bottom:23px;background:#2f2a4a}
+.meter .zm{position:absolute;top:21px;bottom:23px;background:#3b3466}
+.meter .zn{position:absolute;top:21px;bottom:23px;background:#3a3020}
+.meter .rng{position:absolute;top:13px;height:5px;background:#4a5768;border-radius:3px}
+.meter .tgt{position:absolute;top:21px;bottom:23px;width:1px;opacity:.9}
+.meter .edge{position:absolute;top:19px;bottom:21px;width:2px}
+.meter .edge.dash{width:0;background:none;border-left:1px dashed #6b7686}
+.meter .edge.zq{width:0;background:none;top:17px;bottom:19px;border-left:1px dashed #c9d1d9}
+.meter .zlbl{position:absolute;bottom:6px;font-size:9px;color:var(--faint);
+             text-align:center;letter-spacing:.04em;overflow:hidden;white-space:nowrap}
+.meter .now{position:absolute;top:17px;bottom:19px;width:2px;background:var(--px)}
+.meter .lbl{position:absolute;font-size:10px;color:var(--faint);top:-2px}
+.meter .lbl.r{transform:translateX(-100%)}
+.bar{height:5px;background:var(--panel2);border-radius:3px;overflow:hidden;margin-top:4px}
+.bar i{display:block;height:100%}
+svg{display:block;width:100%}
+.legend{display:flex;gap:10px;color:var(--faint);font-size:10px;margin-top:4px;flex-wrap:wrap}
+.legend span{white-space:nowrap;display:inline-flex;align-items:center;gap:5px}
+.legend i{display:inline-block;width:10px;height:2px;vertical-align:middle;margin-right:5px}
+.ev{max-height:360px;overflow:auto}
+.evrow{cursor:pointer}
+.evrow.big td{background:rgba(63,178,127,.05)}
+.evrow:hover td{background:var(--panel2)}
+.ev td{vertical-align:top}
+.ev thead th{position:sticky;top:0;background:var(--panel);z-index:1}
+.k-take{color:var(--up)} .k-compress{color:var(--accent)} .k-reentry{color:var(--px)}
+.k-seed{color:var(--dim)} .k-sync{color:var(--warn)} .k-close{color:var(--warn)}
+.k-restore{color:var(--warn)} .k-takepartial{color:var(--warn)} .k-skip{color:var(--warn)}
+.k-partial{color:var(--warn)} .k-reseed{color:var(--px)}
+.meter .buf{position:absolute;top:21px;bottom:23px;background:#1b212a;opacity:.85}
+.note{color:var(--faint);white-space:normal;text-align:left;max-width:520px;line-height:1.35}
+footer{color:var(--faint);padding:0 14px 16px;font-size:10px}
+</style><style>
+.npbtn{display:none!important}
+body{font-size:15px}
+.tile .v{font-size:18px}.tile .s{font-size:12px}
+.legend{font-size:12px}
+#dlview{position:fixed;right:8px;bottom:8px;z-index:99;background:#151a21;border:1px solid #242c37;
+  color:#9aa5b3;font:12px system-ui;padding:4px 8px;border-radius:6px}
+</style>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<script>
+(function(){
+const REPO="gkhns/dlview", BR="dlview-data";
+const K=new URLSearchParams(location.hash.slice(1)).get("k")||"";
+let cache=null, at=0, busy=null;
+const hex=h=>new Uint8Array(h.match(/../g).map(x=>parseInt(x,16)));
+async function load(){
+  const r=await fetch(`https://api.github.com/repos/${REPO}/contents/data.enc?ref=${BR}&t=${Date.now()}`,
+                      {headers:{Accept:"application/vnd.github.raw"},cache:"no-store"});
+  if(!r.ok) throw new Error("fetch "+r.status);
+  const buf=new Uint8Array(await r.arrayBuffer()), key=hex(K);
+  const nonce=buf.slice(0,16), ct=buf.slice(16,buf.length-32), tag=buf.slice(buf.length-32);
+  const hk=await crypto.subtle.importKey("raw",key,{name:"HMAC",hash:"SHA-256"},false,["verify"]);
+  const both=new Uint8Array(16+ct.length); both.set(nonce); both.set(ct,16);
+  if(!await crypto.subtle.verify("HMAC",hk,tag,both)) throw new Error("wrong key");
+  const n=Math.ceil(ct.length/32), jobs=[];
+  for(let i=0;i<n;i++){ const b=new Uint8Array(52); b.set(key); b.set(nonce,32);
+    b[48]=(i>>>24)&255; b[49]=(i>>>16)&255; b[50]=(i>>>8)&255; b[51]=i&255;
+    jobs.push(crypto.subtle.digest("SHA-256",b)); }
+  const ks=await Promise.all(jobs), out=new Uint8Array(ct.length);
+  for(let i=0;i<n;i++){ const s=new Uint8Array(ks[i]);
+    for(let j=0;j<32&&i*32+j<ct.length;j++) out[i*32+j]=ct[i*32+j]^s[j]; }
+  const ds=new Blob([out]).stream().pipeThrough(new DecompressionStream("deflate"));
+  cache=await new Response(ds).text(); at=Date.now();
+  try{ const t=JSON.parse(cache).t; window.__DLT=t; }catch(e){}
+}
+const real=window.fetch.bind(window);
+window.fetch=async function(u,o){
+  if(typeof u==="string" && u.startsWith("data")){
+    if(!K) return new Response(JSON.stringify({t:0,rows:[],warn:["the link has no key (#k=...)"]}));
+    if(!cache || Date.now()-at>60000){ busy=busy||load().finally(()=>busy=null);
+      try{ await busy; }catch(e){ if(!cache) return new Response(JSON.stringify({t:0,rows:[],warn:["could not load: "+e.message]})); } }
+    const el=document.getElementById("dlview")||Object.assign(document.body.appendChild(document.createElement("div")),{id:"dlview"});
+    if(window.__DLT) el.textContent="view only · snapshot "+Math.max(0,Math.round((Date.now()/1000-window.__DLT)/60))+" min ago";
+    return new Response(cache,{headers:{"Content-Type":"application/json"}});
+  }
+  return real(u,o);
+};
+})();
+</script>
+</head><body>
+<header>
+  <h1>DL <span>/ dual-leg compression</span></h1>
+  <div class="tot">banked <b id="t-banked">-</b></div>
+  <div class="tot">open legs <b id="t-open">-</b></div>
+  <div class="tot">total <b id="t-net">-</b></div>
+  <div class="tot">long <b id="t-long">-</b> / short <b id="t-short">-</b></div>
+  <div class="tot">account <b id="t-acct">-</b><span id="t-acct-age" class="faint"></span></div>
+  <div id="clock"></div>
+</header>
+<main>
+  <div id="warn"></div>
+  <div id="topchart"></div>
+  <div class="panel"><h2>Fleet</h2><table id="fleet"><thead></thead><tbody></tbody></table></div>
+  <div id="tabs"></div>
+  <div id="card"></div>
+</main>
+<footer>Read-only. This page never trades, never writes a state file and makes no network call.
+It reads state/DL_crypto_*.state only. &nbsp;|&nbsp; This bot has no stop loss and no size cap:
+the liquidation columns are the risk columns.</footer>
+<script>
+const $=s=>document.querySelector(s);
+let DATA=null, SEL=null;
+// tickers whose pairs are expanded under their fleet row. fleet() rewrites the whole
+// tbody every poll, so this has to live out here or every refresh would close them.
+const EXPANDED=new Set();
+function togx(t){ EXPANDED.has(t)?EXPANDED.delete(t):EXPANDED.add(t); render(); }
+const EVENTS_SHOW=80;
+
+const f2=v=>(v==null?"-":(v<0?"-":"")+"$"+Math.abs(v).toFixed(2));
+const fs=v=>(v==null?"-":(v<0?"-":"+")+"$"+Math.abs(v).toFixed(2));
+const f0=v=>(v==null?"-":"$"+Math.round(v).toLocaleString());
+const pc=v=>(v==null?"-":(v>=0?"+":"")+v.toFixed(3)+"%");
+const cls=v=>v>0?"up":v<0?"dn":"dim";
+function fpx(v){ if(!v) return "-"; const m=Math.abs(v);
+  const d=m>=1000?1:m>=100?2:m>=1?3:5;
+  return v.toLocaleString(undefined,{minimumFractionDigits:d,maximumFractionDigits:d}); }
+function dur(s){ s=Math.max(0,Math.round(s));
+  if(s>=3600) return Math.floor(s/3600)+"h"+String(Math.floor(s%3600/60)).padStart(2,"0")+"m";
+  return Math.floor(s/60)+"m"+String(s%60).padStart(2,"0")+"s"; }
+function hhmm(t){ const d=new Date(t*1000);
+  return String(d.getHours()).padStart(2,"0")+":"+String(d.getMinutes()).padStart(2,"0")
+       +":"+String(d.getSeconds()).padStart(2,"0"); }
+const esc=s=>String(s==null?"":s).replace(/[&<>]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]));
+
+const FCOLS=[["x",""],["ticker","ticker"],["px","price"],["lusd","long $"],["lpct","long net"],
+  ["susd","short $"],["spct","short net"],["band","band"],["where","price"],["cool","next add"],
+  ["banked","banked"],["open","open legs"],["total","TOTAL"],["takes","takes"],["lots","open lots"],["comp","compress"],["liq","nearest liq"],["st","state"]];
+
+function fleet(rows){
+  $("#fleet>thead").innerHTML="<tr>"+FCOLS.map(c=>`<th>${c[1]}</th>`).join("")+"</tr>";
+  const FW=Math.max(640,(($("#fleet")||{}).clientWidth||1100)-60);
+  $("#fleet>tbody").innerHTML=rows.map(r=>{
+    if(r.error) return `<tr><td></td><td class="tick">${esc(r.ticker)}</td>
+      <td colspan="${FCOLS.length-2}" class="dn">unreadable state file (${esc(r.error)})</td></tr>`;
+    const open=EXPANDED.has(r.ticker);
+    const nl=Math.min(r.L.liq_away||99,r.S.liq_away||99);
+    const st=r.halt?'<span class="dn">HALTED</span>'
+      :!r.alive?'<span class="dn">stopped</span>'
+      :r.paused?'<span class="warnc">paused</span>'
+      :r.stale?'<span class="warnc">stale</span>'
+      :!r.compress_on?'<span class="warnc">no compress</span>':'<span class="up">running</span>';
+    const wh=zoneTag(r);
+    return `<tr>
+      <td class="xcell" title="pairs" onclick="togx('${esc(r.ticker)}')">${open?"\u25be":"\u25b8"}</td>
+      <td class="tick" onclick="pick('${esc(r.ticker)}')">${esc(r.ticker)}</td>
+      <td class="px">${fpx(r.px)}</td>
+      <td>${f0(r.L.usd)}</td><td class="${cls(r.L.pct)}">${pc(r.L.pct)}</td>
+      <td>${f0(r.S.usd)}</td><td class="${cls(r.S.pct)}">${pc(r.S.pct)}</td>
+      <td class="dim">${r.band_wide_pct?r.band_wide_pct.toFixed(2)+"%":"-"}</td>
+      <td>${wh}</td>
+      <td class="dim">${r.band_where==="inside"?(r.cool_left>0?dur(r.cool_left):"ready"):"-"}</td>
+      <td class="${cls(r.banked)}">${fs(r.banked)}</td>
+      <td class="${cls(r.open_net)}">${fs(r.open_net)}</td>
+      <td class="${cls(r.pair_net)}"><b>${fs(r.pair_net)}</b></td>
+      <td class="dim">${r.takes.L}L / ${r.takes.S}S</td>
+      <td class="dim">${r.v3?`${r.L.lots.length}L / ${r.S.lots.length}S`:"-"}</td>
+      <td class="dim">${r.compresses} <span class="faint">(${f0(r.compress_usd)})</span>
+        ${(r.cb_skips.L+r.cb_skips.S)?`<span class="warnc">${r.cb_skips.L+r.cb_skips.S} skip</span>`:""}</td>
+      <td class="${nl<3?"dn":nl<5?"warnc":"dim"}">${nl<99?nl.toFixed(1)+"%":"-"}</td>
+      <td>${st}</td></tr>`
+      + (open?`<tr class="exprow"><td colspan="${FCOLS.length}">
+          <h3>${esc(r.ticker)} pairs</h3>
+          ${pairsBody(r,FW)||'<div class="faint">no pair has opened yet</div>'}
+        </td></tr>`:"");}).join("");
+}
+
+function tabs(rows){
+  $("#tabs").innerHTML=rows.map(r=>
+    `<div class="tab ${r.ticker===SEL?"on":""} ${r.alive?"":"off"}"
+      onclick="pick('${esc(r.ticker)}')">${esc(r.ticker)}</div>`).join("");
+}
+function pick(t){ SEL=t; render(); }
+
+// ---- SVG helpers ---------------------------------------------------------------------
+function scale(lo,hi,a,b){ const d=(hi-lo)||1; return v=>a+(v-lo)/d*(b-a); }
+function path(pts){ return pts.length?"M"+pts.map(p=>p[0].toFixed(1)+" "+p[1].toFixed(1)).join("L"):""; }
+
+// ---- marker shapes -------------------------------------------------------------------
+// Shape says WHAT happened and colour backs it up, so the markers stay readable where many
+// land on top of each other and for anyone who reads the colours differently. Every shape is
+// drawn TWICE: once in the page background as a fat halo, then in its own colour on top -
+// that dark ring is what lifts a marker off the price line it is sitting on.
+function mkPath(kind,x,y,s){
+  const X=(n)=>(x+n).toFixed(1), Y=(n)=>(y+n).toFixed(1);
+  switch(kind){
+    case "take":                                            // diamond (bigger than compress)
+    case "compress":                                        // diamond
+      return `M${X(0)} ${Y(-s)}L${X(s)} ${Y(0)}L${X(0)} ${Y(s)}L${X(-s)} ${Y(0)}Z`;
+    case "reseed":
+    case "restore":
+    case "reentry":                                         // triangle
+      return `M${X(0)} ${Y(-s)}L${X(s)} ${Y(s*0.8)}L${X(-s)} ${Y(s*0.8)}Z`;
+    case "seed":                                            // square
+      return `M${X(-s)} ${Y(-s)}L${X(s)} ${Y(-s)}L${X(s)} ${Y(s)}L${X(-s)} ${Y(s)}Z`;
+    case "skip":                                            // cross
+      return `M${X(-s)} ${Y(-s)}L${X(s)} ${Y(s)}M${X(s)} ${Y(-s)}L${X(-s)} ${Y(s)}`;
+    default: {                                              // circle, as a path
+      const r=s;
+      return `M${X(-r)} ${Y(0)}a${r} ${r} 0 1 0 ${2*r} 0a${r} ${r} 0 1 0 ${-2*r} 0Z`;
+    }
+  }
+}
+
+// The window the band chart covers. The bot keeps TRACE_KEEP (2880) samples at one every
+// 30s, so "all" is about 24 hours and nothing older exists to show - 24h and all are usually
+// the same view, and that is the trace, not a bug in here.
+const BANDRANGES=[["1h",3600],["2h",7200],["4h",14400],["6h",21600],["24h",86400],["all",0]];
+let BANDRANGE="all";
+function bandRange(v){ BANDRANGE=v; render(); }
+
+// WHERE PRICE IS, coloured (2026-12-15): no add purple, top/above green, bottom/below red
+function zoneTag(r){
+  const w=r.band_where==="inside"?(r.band_zone||"inside"):r.band_where;
+  const c={"no add":"#a79bff",top:"#44d396",above:"#44d396",bottom:"#e05a5a",below:"#e05a5a"}[w];
+  return c?`<span style="color:${c};font-weight:600">${w}</span>`:`<span class="faint">${w||"-"}</span>`;
+}
+function bandChart(r,W){
+  const all=(r.trace||[]).filter(x=>x&&x.length>=4&&x[1]>0);
+  const btns=`<span style="margin-left:auto">${BANDRANGES.map(x=>
+    `<span class="tab ${x[0]===BANDRANGE?"on":""}" style="padding:2px 9px;margin-left:4px;
+      display:inline-block" onclick="bandRange('${x[0]}')">${x[0]}</span>`).join("")}</span>`;
+  // the buttons are drawn even when the window is empty, or there would be no way back
+  const bar=(left)=>`<div style="display:flex;align-items:baseline;gap:18px;flex-wrap:wrap;
+    margin-bottom:6px">${left}${btns}</div>`;
+  if(all.length<2) return bar(`<span class="faint">the chart needs a couple of minutes of
+    samples</span>`);
+  const span=(BANDRANGES.find(x=>x[0]===BANDRANGE)||["all",0])[1];
+  const tEnd=all[all.length-1][0];
+  const tr=span?all.filter(x=>x[0]>=tEnd-span):all;
+  if(tr.length<2) return bar(`<span class="faint">no samples in the last ${BANDRANGE}</span>`);
+  // W is the REAL pixel width of the panel. The svg is preserveAspectRatio="none", so a
+  // viewBox wider than the box stretches x - which turns every marker circle into an ellipse.
+  // Matching the two keeps x and y on the same scale.
+  W=Math.max(640,W||1000);
+  const H=264,PL=66,PR=76,PT=14,PB=24;        // PR leaves room for the end-of-line labels
+  const t0=tr[0][0],t1=tr[tr.length-1][0];
+  let lo=Infinity,hi=-Infinity;
+  for(const x of tr){ for(const v of [x[1],x[2],x[3]]) if(v>0){ lo=Math.min(lo,v); hi=Math.max(hi,v); } }
+  const pad=(hi-lo)*0.08||hi*0.001; lo-=pad; hi+=pad;
+  const sx=scale(t0,t1,PL,W-PR), sy=scale(lo,hi,H-PB,PT);
+  const px=[],cl=[],cs=[],zone=[],zoneB=[];
+  for(const x of tr){
+    px.push([sx(x[0]),sy(x[1])]);
+    if(x[2]>0) cl.push([sx(x[0]),sy(x[2])]);
+    if(x[3]>0) cs.push([sx(x[0]),sy(x[3])]);
+    if(x[2]>0&&x[3]>0&&x[2]>x[3]){ zone.push([sx(x[0]),sy(x[2])]); zoneB.push([sx(x[0]),sy(x[3])]); }
+  }
+  // THE TWO ADD LINES (2026-12-15): long adds under zB, short adds over zT, where
+  // zB/zT sit EDGE from the band midpoint. Drawn only while there is a band.
+  const ef=((r.cfg||{}).edge_frac)||0, zqB=[], zqT=[];
+  // EDGE 0 (2026-12-15): ONE line, the band midpoint - long adds under it, short over it
+  for(const x of tr) if(x[2]>0&&x[3]>0&&x[2]>x[3]){
+    const sp=x[2]-x[3];
+    zqB.push([sx(x[0]),sy(Math.max(lo,Math.min(hi,x[3]+sp*(0.5-ef))))]);
+    zqT.push([sx(x[0]),sy(Math.max(lo,Math.min(hi,x[3]+sp*(0.5+ef))))]);
+  }
+  const zqF=ef<=0?"mid":Math.abs(ef-0.25)<0.01?"1/4":Math.abs(ef-1/6)<0.01?"1/3":"zone";
+  // the NO-ADD zone between the two add lines gets its own (amber) fill, 2026-12-15
+  const noadd=(ef>0&&zqB.length>1)?path(zqT)+"L"+[...zqB].reverse().map(p=>p[0].toFixed(1)+" "+p[1].toFixed(1)).join("L")+"Z":"";
+  const poly=zone.length>1?path(zone)+"L"+zoneB.reverse().map(p=>p[0].toFixed(1)+" "+p[1].toFixed(1)).join("L")+"Z":"";
+  let grid="";
+  for(let i=0;i<=5;i++){ const v=lo+(hi-lo)*i/5, y=sy(v);
+    grid+=`<line x1="${PL}" y1="${y}" x2="${W-PR}" y2="${y}" stroke="#1b222c"/>`
+        + `<text x="${PL-6}" y="${y+3.5}" fill="#5c6673" font-size="10" text-anchor="end">${fpx(v)}</text>`; }
+  for(let i=0;i<=5;i++){ const t=t0+(t1-t0)*i/5, x=sx(t);
+    grid+=`<line x1="${x}" y1="${PT}" x2="${x}" y2="${H-PB}" stroke="#161c25"/>`
+        + `<text x="${x}" y="${H-7}" fill="#5c6673" font-size="10" text-anchor="middle">${hhmm(t)}</text>`; }
+
+  const MK={seed:["#9aa5b3",2.8],compress:["#a79bff",2.8],reentry:["#5aa9e6",3.0],
+            reseed:["#5aa9e6",3.1],take:["#44d396",4.0],close:["#f0b445",3.7],
+            partial:["#f0b445",3.3],sync:["#f0b445",3.3],skip:["#f0b445",3.1],
+            restore:["#f0b445",3.3],"take-partial":["#f0b445",3.3]};
+  // COLOUR = THE LEG (2026-12-15): every long marker green, every short marker red; the
+  // SHAPE says what happened (diamond add, triangle re-entry, circle take ...)
+  const SIDE={L:"#44d396",S:"#e05a5a"};
+  // A re-entry is booked in the SAME SECOND as the take or close that caused it, so the two
+  // markers land on one x and the triangle disappeared inside the circle. The re-entry is
+  // nudged REENTRY_DX pixels to the right - it did happen after - and a hairline joins the
+  // pair. The nudge is on the TIME axis only: a marker never moves in PRICE, which is the
+  // one thing this chart promises.
+  const REENTRY_DX=9;
+  const CAUSE=["take","close","partial","take-partial"];
+  const causes={};
+  for(const e of (r.events||[])) if(CAUSE.includes(e.kind)) (causes[e.side]=causes[e.side]||[]).push(e);
+  const causeOf=(e)=>{
+    if(e.kind!=="reentry"&&e.kind!=="reseed") return null;
+    let best=null,bd=1e9;
+    for(const c of (causes[e.side]||[])){ const d=Math.abs(c.t-e.t); if(d<bd){ bd=d; best=c; } }
+    return bd<=90?best:null;
+  };
+
+  let halo="",marks="",links="";
+  // oldest first, so a later event draws ON TOP of an earlier one at the same spot
+  for(const e of [...(r.events||[])].reverse()){
+    const m=MK[e.kind];
+    if(!m||!e.px||e.t<t0||e.t>t1||e.px<lo||e.px>hi) continue;
+    const cause=causeOf(e), dx=cause?REENTRY_DX:0;
+    const x=sx(e.t)+dx,y=sy(e.px),isL=e.side==="L",d=mkPath(e.kind,x,y,m[1]);
+    if(cause&&cause.px>=lo&&cause.px<=hi&&cause.t>=t0&&cause.t<=t1)
+      links+=`<line x1="${sx(cause.t).toFixed(1)}" y1="${sy(cause.px).toFixed(1)}"
+        x2="${x.toFixed(1)}" y2="${y.toFixed(1)}" stroke="#9aa5b3" stroke-width="1"
+        stroke-opacity=".5"/>`;
+    const tip=`${hhmm(e.t)}  ${e.kind}  ${isL?"long":"short"}`
+      +(e.usd?`  ${f0(e.usd)} @ ${fpx(e.px)}`:`  @ ${fpx(e.px)}`)
+      +(e.net?`  net ${fs(e.net)}`:"")+(e.note?`\n${e.note}`:"")
+      +(cause?`\nnudged right of the ${cause.kind} it followed - same second, true price`:"");
+    halo +=`<path d="${d}" fill="none" stroke="#0e1116" stroke-width="3"
+            stroke-linejoin="round" stroke-linecap="round"/>`;
+    // a TAKE is coloured by the leg it closed: green = long exit, red = short exit
+    const col=SIDE[e.side]||m[0];
+    marks+=`<path d="${d}" fill="${e.kind==="skip"?"none":(isL?col:"#0e1116")}"
+            stroke="${col}" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round">
+            <title>${esc(tip)}</title></path>`;
+  }
+  // WHICH LEGS each compression round fed, written beside its marker. A round that feeds
+  // both books TWO events in the same second a point or two apart, so on screen they are one
+  // diamond - grouping by timestamp is what turns that back into one honest label. Colour
+  // matches the diamonds (2026-12-14): purple is the long, red the short, grey both.
+  let clabels="";
+  {
+    const rounds=new Map();
+    for(const e of (r.events||[])){
+      if(e.kind!=="compress"||!e.px||e.t<t0||e.t>t1||e.px<lo||e.px>hi) continue;
+      const k=Math.round(e.t);
+      const g=rounds.get(k)||{sides:{},py:0,n:0,t:e.t};
+      g.sides[e.side]=1; g.py+=e.px; g.n++; rounds.set(k,g);
+    }
+    // 150 rounds over a day would be a label every 7px, so a label is skipped when one is
+    // already sitting where it would go. Oldest first, which spaces the survivors evenly.
+    const placed=[];
+    for(const g of [...rounds.values()].sort((a,b)=>a.t-b.t)){
+      const L=!!g.sides.L, S=!!g.sides.S, both=L&&S;
+      const txt=both?"L&amp;S":(L?"L":"S");
+      const col=both?"#9aa5b3":(L?"#44d396":"#e05a5a");
+      const x=sx(g.t)+8, y=sy(g.py/g.n)-7;
+      if(placed.some(q=>Math.abs(q[0]-x)<(both?27:17)&&Math.abs(q[1]-y)<11)) continue;
+      placed.push([x,y]);
+      clabels+=`<text x="${x.toFixed(1)}" y="${y.toFixed(1)}" font-size="10" font-weight="600"
+        fill="${col}" stroke="#0e1116" stroke-width="2.6" paint-order="stroke"
+        stroke-linejoin="round">${txt}</text>`;
+    }
+  }
+
+  // EXIT PRICE OF EVERY OPEN LOT (V3/V4): a thin yellow dashed line at each lot's own take.
+  // A take outside the price range on screen is not drawn - the axis is not stretched for it -
+  // and is counted at the top or bottom edge instead. Added 2026-12-14.
+  let lotl="",lotUp=0,lotDn=0;
+  for(const a of ["L","S"]) for(const l of (((r[a]||{}).lots)||[])){
+    if(!(l.take>0)) continue;
+    if(l.take>hi){ lotUp++; continue; }
+    if(l.take<lo){ lotDn++; continue; }
+    const y=sy(l.take).toFixed(1);
+    lotl+=`<line x1="${PL}" y1="${y}" x2="${W-PR}" y2="${y}" stroke="${a==="L"?"#44d396":"#e05a5a"}" stroke-width="0.9"
+      stroke-opacity=".85" stroke-dasharray="4 3"><title>${a==="L"?"long":"short"} lot ${f0(l.usd)}
+      @ ${fpx(l.px)} - exits at ${fpx(l.take)}</title></line>`;
+  }
+  if(lotUp) lotl+=`<text x="${W-PR-4}" y="${PT+10}" fill="#9aa5b3" font-size="10"
+    text-anchor="end">&#9650; ${lotUp} lot exit${lotUp>1?"s":""} above the chart</text>`;
+  if(lotDn) lotl+=`<text x="${W-PR-4}" y="${H-PB-5}" fill="#9aa5b3" font-size="10"
+    text-anchor="end">&#9660; ${lotDn} lot exit${lotDn>1?"s":""} below the chart</text>`;
+
+  // the newest value of each line, written at the right edge
+  const lastPx=tr[tr.length-1], ey=(v)=>Math.max(PT+4,Math.min(H-PB-2,sy(v)));
+  let ends=`<text x="${W-PR+6}" y="${ey(lastPx[1])+3.5}" fill="#5aa9e6" font-size="11">${fpx(lastPx[1])}</text>`;
+  if(lastPx[2]>0) ends+=`<text x="${W-PR+6}" y="${ey(lastPx[2])+3.5}" fill="#44d396" font-size="10">${fpx(lastPx[2])}</text>`;
+  if(lastPx[3]>0) ends+=`<text x="${W-PR+6}" y="${ey(lastPx[3])+3.5}" fill="#e05a5a" font-size="10">${fpx(lastPx[3])}</text>`;
+
+  // what price did across the window actually on screen, which is the first thing anyone
+  // reads off a zoomed chart and the one thing the axis alone does not say
+  const p0=tr[0][1],p1=tr[tr.length-1][1],dp=p1-p0;
+  const head=`<span class="dim">price <b class="px">${fpx(p1)}</b>
+    <b class="${cls(dp)}">${dp>=0?"+":"-"}${fpx(Math.abs(dp))}
+    (${Math.abs((p1/p0-1)*100).toFixed(2)}%)</b> over the ${dur(t1-t0)} shown</span>`;
+
+  return bar(head)+`<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" style="height:${H}px">
+    ${grid}
+    ${poly?`<path d="${poly}" fill="#8b7ff0" fill-opacity=".16"/>`:""}
+    <path d="${path(cl)}" fill="none" stroke="#44d396" stroke-width="1.4"/>
+    <path d="${path(cs)}" fill="none" stroke="#e05a5a" stroke-width="1.4"/>
+    ${noadd?`<path d="${noadd}" fill="#d9a13b" fill-opacity=".13"><title>no-add zone - neither leg adds here</title></path>`:""}
+    ${zqB.length>1?`<path d="${path(zqB)}" fill="none" stroke="#c9d1d9" stroke-width="1"
+      stroke-opacity=".75" stroke-dasharray="3 3"><title>${ef>0?`long add line (${zqF}) - long adds only under it`:"band midpoint (EDGE 0) - long adds under it, short adds over it"}</title></path>
+    ${ef>0?`<path d="${path(zqT)}" fill="none" stroke="#c9d1d9" stroke-width="1"
+      stroke-opacity=".75" stroke-dasharray="3 3"><title>short add line (${zqF}) - short adds only over it</title></path>`:""}`:""}
+    ${lotl}
+    <path d="${path(px)}" fill="none" stroke="#5aa9e6" stroke-width="1.7"/>
+    ${links}${halo}${marks}${clabels}${ends}
+  </svg>
+  <div class="legend">
+    <span><i style="background:#5aa9e6"></i>price</span>
+    <span><i style="background:#44d396"></i>CB long</span>
+    <span><i style="background:#e05a5a"></i>CB short</span>
+    <span><i style="background:#8b7ff0"></i>the band - inside it both legs are underwater</span>
+    ${noadd?`<span><i style="background:#6b5a35"></i>no-add zone (middle of the band)</span>`:""}
+    ${zqB.length>1?`<span><i style="background:#c9d1d9;height:1px"></i>${ef>0?`${zqF} add lines (thin dashed) - long adds under the lower, short over the upper`:"band midpoint (thin dashed) - long adds under it, short adds over it"}</span>`:""}
+    <span><i style="background:#44d396;height:1px"></i>long lot exits (dashed)</span>
+    <span><i style="background:#e05a5a;height:1px"></i>short lot exits (dashed)</span>
+  </div>
+  <div class="legend">
+    <span><svg width="14" height="14" style="display:inline-block;vertical-align:-3px"><path
+      d="${mkPath("take",7,7,5)}" fill="#44d396" stroke="#44d396" stroke-width="2"
+      stroke-linejoin="round"/></svg> long take</span>
+    <span><svg width="14" height="14" style="display:inline-block;vertical-align:-3px"><path
+      d="${mkPath("take",7,7,5)}" fill="#0e1116" stroke="#e05a5a" stroke-width="2"
+      stroke-linejoin="round"/></svg> short take</span>
+    <span><svg width="14" height="14" style="display:inline-block;vertical-align:-3px"><path
+      d="${mkPath("reentry",7,7,4)}" fill="#9aa5b3" stroke="#9aa5b3" stroke-width="2"
+      stroke-linejoin="round"/></svg> re-entry <span class="faint">- drawn just right of the
+      take it followed, joined by a hairline</span></span>
+    <span><svg width="14" height="14" style="display:inline-block;vertical-align:-3px"><path
+      d="${mkPath("compress",7,7,4)}" fill="#9aa5b3" stroke="#9aa5b3" stroke-width="2"
+      stroke-linejoin="round"/></svg> compression</span>
+    <span><svg width="14" height="14" style="display:inline-block;vertical-align:-3px"><path
+      d="${mkPath("skip",7,7,4)}" fill="none" stroke="#9aa5b3" stroke-width="2"
+      stroke-linecap="round"/></svg> skip / sync / close</span>
+    <span><svg width="14" height="14" style="display:inline-block;vertical-align:-3px"><path
+      d="${mkPath("seed",7,7,4)}" fill="#9aa5b3" stroke="#9aa5b3" stroke-width="2"/></svg> seed</span>
+    <span class="faint"><b style="color:#44d396">green = long</b>, <b style="color:#e05a5a">red = short</b> (solid = long, hollow = short) &nbsp;·&nbsp; hover one for the
+      size, price and reason</span>
+    <span class="faint">beside a compression: <b style="color:#44d396">L</b> fed the long,
+      <b style="color:#e05a5a">S</b> the short, <b style="color:#9aa5b3">L&amp;S</b> both
+      &nbsp;·&nbsp; where they would overlap, the later one is left off</span>
+  </div>`;
+}
+const PLRANGES=[["1h",3600],["2h",7200],["4h",14400],["6h",21600],["24h",86400],["all",0]];
+let PLRANGE="all";
+function plRange(v){ PLRANGE=v; render(); }
+
+function plChart(r,W){
+  // trace row: [t, price, CB long, CB short, banked, open legs, TOTAL]. Rows written before
+  // 2026-12-05 are 5 long and carry banked only - those draw the banked line and nothing else.
+  const all=(r.trace||[]).filter(x=>x&&x.length>=5);
+  if(all.length<2) return "";
+  const span=(PLRANGES.find(x=>x[0]===PLRANGE)||["all",0])[1];
+  const tEnd=all[all.length-1][0];
+  const rows=span?all.filter(x=>x[0]>=tEnd-span):all;
+  if(rows.length<2) return `<div class="faint">no samples in the last ${PLRANGE}</div>`;
+  const full=rows.filter(x=>x.length>=7);
+  W=Math.max(640,W||1000); const H=168,PL=66,PR=12,PT=12,PB=24;
+  const t0=rows[0][0],t1=rows[rows.length-1][0];
+  let lo=0,hi=0;
+  for(const x of rows){ lo=Math.min(lo,x[4]); hi=Math.max(hi,x[4]); }
+  for(const x of full){ for(const v of [x[5],x[6]]){ lo=Math.min(lo,v); hi=Math.max(hi,v); } }
+  if(hi===lo){ hi=lo+1; lo-=1; }
+  const pad=(hi-lo)*0.10; lo-=pad; hi+=pad;
+  const sx=scale(t0,t1,PL,W-PR), sy=scale(lo,hi,H-PB,PT);
+  let grid="";
+  for(let i=0;i<=4;i++){ const v=lo+(hi-lo)*i/4,y=sy(v);
+    grid+=`<line x1="${PL}" y1="${y}" x2="${W-PR}" y2="${y}" stroke="#1e2530"/>`
+        +`<text x="${PL-6}" y="${y+3.5}" fill="#5c6673" font-size="10"
+           text-anchor="end">${fs(v)}</text>`; }
+  const zy=sy(0);
+  grid+=`<line x1="${PL}" y1="${zy}" x2="${W-PR}" y2="${zy}" stroke="#39414e"/>`;
+  for(let i=0;i<=5;i++){ const t=t0+(t1-t0)*i/5;
+    grid+=`<text x="${sx(t)}" y="${H-7}" fill="#5c6673" font-size="10"
+      text-anchor="middle">${hhmm(t)}</text>`; }
+  const pBank=rows.map(x=>[sx(x[0]),sy(x[4])]);
+  const pOpen=full.map(x=>[sx(x[0]),sy(x[5])]);
+  const pTot=full.map(x=>[sx(x[0]),sy(x[6])]);
+  const last=rows[rows.length-1], lastFull=full.length?full[full.length-1]:null;
+  const head=(lbl,v,c)=>`<span class="dim">${lbl}</span>
+    <span class="${cls(v)}" style="font-size:15px;margin-left:4px">${fs(v)}</span>`;
+  return `<div style="display:flex;align-items:baseline;gap:18px;flex-wrap:wrap;margin-bottom:6px">
+      ${head("banked",last[4])}
+      ${lastFull?head("open legs",lastFull[5]):""}
+      ${lastFull?head("TOTAL",lastFull[6]):""}
+      <span style="margin-left:auto">${PLRANGES.map(x=>
+        `<span class="tab ${x[0]===PLRANGE?"on":""}" style="padding:2px 9px;margin-left:4px;
+          display:inline-block" onclick="plRange('${x[0]}')">${x[0]}</span>`).join("")}</span>
+    </div>
+    <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" style="height:${H}px">${grid}
+      ${pTot.length?`<path d="${path(pTot)}L${(W-PR).toFixed(1)} ${zy.toFixed(1)}L${PL}
+        ${zy.toFixed(1)}Z" fill="#dde3ea" fill-opacity=".05"/>`:""}
+      <path d="${path(pBank)}" fill="none" stroke="#3fb27f" stroke-width="1.5"/>
+      ${pOpen.length?`<path d="${path(pOpen)}" fill="none" stroke="#e05a5a"
+        stroke-width="1.5"/>`:""}
+      ${pTot.length?`<path d="${path(pTot)}" fill="none" stroke="#dde3ea"
+        stroke-width="2"/>`:""}
+    </svg>
+    <div class="legend">
+      <span><i style="background:#3fb27f"></i>banked - closed legs, every fee in</span>
+      <span><i style="background:#e05a5a"></i>open legs - the two live positions</span>
+      <span><i style="background:#dde3ea;height:3px"></i>TOTAL - the two added, the whole P&L</span>
+      ${full.length<rows.length?`<span class="faint">open legs and total start where the bot
+        began recording them</span>`:""}
+    </div>`;
+}
+// ---- the band panel -------------------------------------------------------
+// What the strip shows, left to right: the band between the two cost bases,
+// split into the three zones the compression round actually uses, the darker
+// buffered edges when the buffer is on, where price has been in the last
+// 15 minutes, each leg's approximate take trigger, and price now.
+let BANDZOOM="auto";
+const BANDZOOMS=[["auto","band, price and the last 15m"],
+                 ["band","the band alone"],
+                 ["range","tight around the last 15m"]];
+function bandZoom(v){ BANDZOOM=v; render(); }
+
+// Everything the panel needs out of the price trace: how long price has been
+// on this side of the band, how much of the last hour it spent inside, how
+// wide the band was 15 and 60 minutes ago, and the recent price range.
+function bandStats(r){
+  const tr=(r.trace||[]).filter(x=>x&&x.length>=4&&x[1]>0);
+  const out={n:tr.length,run:0,inside:null,inShare:-1,w15:0,w60:0,rlo:0,rhi:0,win:900};
+  if(!tr.length) return out;
+  const now=tr[tr.length-1][0];
+  const isIn=x=>x[2]>0&&x[3]>0&&x[2]>x[3]&&x[1]>x[3]&&x[1]<x[2];
+  const wid=x=>(x[2]>0&&x[3]>0&&x[2]>x[3]&&x[1]>0)?(x[2]-x[3])/x[1]*100:0;
+  out.inside=isIn(tr[tr.length-1]);
+  for(let i=tr.length-1;i>=0;i--){ if(isIn(tr[i])!==out.inside) break; out.run=now-tr[i][0]; }
+  let nIn=0,nTot=0;
+  for(const x of tr) if(now-x[0]<=3600){ nTot++; if(isIn(x)) nIn++; }
+  out.inShare=nTot?nIn/nTot:-1;
+  const was=s=>{ for(let i=tr.length-1;i>=0;i--) if(now-tr[i][0]>=s) return wid(tr[i]); return 0; };
+  out.w15=was(900); out.w60=was(3600);
+  let lo=Infinity,hi=-Infinity;
+  for(const x of tr) if(now-x[0]<=out.win){ lo=Math.min(lo,x[1]); hi=Math.max(hi,x[1]); }
+  if(isFinite(lo)&&hi>lo){ out.rlo=lo; out.rhi=hi; }
+  return out;
+}
+
+// a price move stated both ways, which is the only form that is useful at a glance
+function mv(from,to){
+  if(!(from>0&&to>0)) return "-";
+  const d=to-from;
+  return `${d>=0?"+":"-"}${fpx(Math.abs(d))} (${Math.abs(d/from*100).toFixed(2)}%)`;
+}
+// the same move as a sentence - "rise 408.1 (0.91%) to 44,246.4"
+function mvTo(from,to){
+  if(!(from>0&&to>0)) return "-";
+  return `${to>=from?"rise":"fall"} <b>${fpx(Math.abs(to-from))}
+    (${Math.abs((to-from)/from*100).toFixed(2)}%)</b> to <b class="px">${fpx(to)}</b>`;
+}
+
+function meter(r){
+  const lo=r.band_lo,hi=r.band_hi,c=r.cfg||{},st=bandStats(r);
+  const round=(c.taker_fee||0.00045)*2*100;     // one taker round trip, in percent
+  const tile=(k,v,s,cl)=>`<div class="tile"><div class="k">${k}</div>
+    <div class="v ${cl||""}">${v}</div><div class="s">${s||""}</div></div>`;
+  const takeLines=()=>["L","S"].filter(a=>r[a].qty>0).map(a=>{
+    if(r.v3&&r[a].next_take>0){
+      // V3: the take is PER ADD, so the live number is the nearest LOT's take, not the leg's
+      const L=r[a],up=a==="L",n=L.lots.length,t=L.next_take,l0=L.lots[0]||{};
+      const due=up?r.px>=t:r.px<=t, rest=L.tp&&L.tp.px>0;
+      return `<div class="dim">the <b>${up?"long":"short"}</b> holds <b>${n} lot${n===1?"":"s"}</b>${
+        n>1?` - the nearest, ${f0(l0.usd)} ${up?"bought":"sold"} at <b class="px">${fpx(l0.px)}</b>,`
+           :` -`} ${due?`<b class="up">is at its take, it closes on the next tick</b>`
+        :`closes at <b class="px">${fpx(t)}</b>, ${mv(r.px,t)} from here`}${
+        rest?` <span class="faint">(resting post-only at ${fpx(L.tp.px)})</span>`:""}${
+        n>1?` <span class="faint">- the other ${n-1===1?"lot stays":(n-1)+" lots stay"} open</span>`:""}</div>`; }
+    const L=r[a],up=a==="L",t=L.to_take>0?r.px*(1+(up?1:-1)*L.to_take/100):0;
+    return `<div class="dim">the <b>${up?"long":"short"}</b> is at <b class="${cls(L.pct)}">
+      ${pc(L.pct)}</b> of its +${c.take_pct}% take${L.to_take>0
+        ? ` - ${(L.to_take).toFixed(3)}pp to go, so roughly <b class="px">${fpx(t)}</b>
+            closes it, ${mv(r.px,t)} from here`
+        : ` - <b class="up">past the trigger, it closes on the next tick</b>`}</div>`;}).join("");
+
+  if(!(hi>lo&&lo>0)){
+    const why=(r.L.qty<=0||r.S.qty<=0)
+      ? "a leg is flat, so there is no pair to compress - the band returns when it re-enters"
+      : (/^DL_V[23]/.test(String(r.version||""))
+        ? "the short's average is ABOVE the long's. The bot still adds: the long below BOTH averages, the short above both"
+        : "the short's average is ABOVE the long's, so the two cannot both be underwater at once");
+    return `<div class="warnc">No band right now - ${why}.</div>
+      <div class="tiles" style="margin-top:8px">
+        ${tile("compression","idle","no band to add inside","dim")}
+        ${tile("long",r.L.qty>0?f0(r.L.usd):"flat",r.L.qty>0?`avg ${fpx(r.L.cs)}`:"waiting to re-enter")}
+        ${tile("short",r.S.qty>0?f0(r.S.usd):"flat",r.S.qty>0?`avg ${fpx(r.S.cs)}`:"waiting to re-enter")}
+        ${tile("price",fpx(r.px),"the take watch is what is live")}
+      </div>
+      <div style="margin-top:8px">${takeLines()}</div>`;
+  }
+
+  const span=hi-lo,e=c.edge_frac||0;
+  const zB=lo+span*(0.5-e),zT=lo+span*(0.5+e);  // the two zone boundaries
+  const ZO=e<=0?"half":Math.abs(e-0.25)<0.01?"quarter":Math.abs(e-1/6)<0.01?"third":"zone";
+  const ZM=Math.abs(e-0.25)<0.01?"half":Math.abs(e-1/6)<0.01?"third":"zone";
+  const ZF=Math.abs(e-0.25)<0.01?"1/4":Math.abs(e-1/6)<0.01?"1/3":((0.5-e)*100).toFixed(0)+"%";
+  const inside=r.px>lo&&r.px<hi;
+  // V2 (DL_crypto2.py): the long is fed under zB and the short over zT, PAST the band edges
+  // too, and the middle gets no add. A V1 coin keeps the old picture - the state file says which.
+  const v2=/^DL_V[23]/.test(String(r.version||"")), fed=(r.feeds||[]).length>0;
+  const bl=r.buf_lo,bh=r.buf_hi,hasBuf=c.buffer_pct>0&&bh>bl;
+
+  // the window the strip covers. "auto" keeps price and the recent range on it,
+  // because a price pinned at the end of the strip is a lie about where it is.
+  let a,b;
+  if(BANDZOOM==="band"){ a=lo-span*0.6; b=hi+span*0.6; }
+  else if(BANDZOOM==="range"&&st.rhi>st.rlo){
+    const mn=Math.min(st.rlo,r.px),mx=Math.max(st.rhi,r.px),q=(mx-mn)*0.25||mx*0.0008;
+    a=mn-q; b=mx+q;
+  }else{
+    const mn=Math.min(lo,r.px,st.rlo||lo),mx=Math.max(hi,r.px,st.rhi||hi);
+    const q=Math.max((mx-mn)*0.10,span*0.10); a=mn-q; b=mx+q;
+  }
+  const p=v=>Math.max(0,Math.min(100,(v-a)/(b-a)*100));
+  const seen=v=>v>=a&&v<=b;
+
+  const zone=(x,y,cl,tip)=>(y>x?`<div class="${cl}" style="left:${p(x)}%;right:${100-p(y)}%"
+    title="${esc(tip)}"></div>`:"");
+  const zones=v2
+    ? zone(a,zB,"zb",`under the bottom-${ZO} line, below the band included - feeds the LONG`)
+      +zone(zB,zT,"zn",`middle ${ZM} - NO add on either leg`)
+      +zone(zT,b,"zt",`over the top-${ZO} line, above the band included - feeds the SHORT`)
+    : e>0
+    ? zone(lo,zB,"zb",`bottom ${ZO} - this round feeds the LONG only: the best place in the band to buy`)
+      +zone(zB,zT,"zm",`middle ${ZM} - this round feeds BOTH legs`)
+      +zone(zT,hi,"zt",`top ${ZO} - this round feeds the SHORT only: the best place in the band to sell`)
+    : zone(lo,hi,"zm","the whole band feeds both legs - EDGE is 0, so there are no one-leg zones");
+  const buf=hasBuf
+    ? `<div class="buf" style="left:${p(lo)}%;right:${100-p(bl)}%"
+         title="buffered out - nothing is added between the cost basis and here"></div>
+       <div class="buf" style="left:${p(bh)}%;right:${100-p(hi)}%"
+         title="buffered out - nothing is added between here and the cost basis"></div>`
+    : (c.buffer_pct>0?`<div class="buf" style="left:${p(lo)}%;right:${100-p(hi)}%"
+         title="the buffer has closed the band completely - nothing can be added"></div>`:"");
+  const rng=st.rhi>st.rlo
+    ? `<div class="rng" style="left:${p(st.rlo)}%;right:${100-p(st.rhi)}%"
+         title="where price has been in the last 15 minutes: ${fpx(st.rlo)} - ${fpx(st.rhi)}"></div>`
+    : "";
+  const tgt=(a2,col)=>{ const L=r[a2];
+    if(r.v3&&L.qty>0&&L.lots.length){
+      return L.lots.map((l,i)=>seen(l.take)?`<div class="tgt" style="left:${p(l.take)}%;background:${col}${
+        i?";opacity:.35":""}" title="${a2==="L"?"long":"short"} lot ${i+1} of ${L.lots.length}: ${
+        f0(l.usd)} at ${fpx(l.px)}, take ${fpx(l.take)}"></div>`:"").join(""); }
+    if(!(L.qty>0&&L.to_take>0)) return "";
+    const t=r.px*(1+(a2==="L"?1:-1)*L.to_take/100);
+    return seen(t)?`<div class="tgt" style="left:${p(t)}%;background:${col}"
+      title="${a2==="L"?"long":"short"} take, roughly ${fpx(t)}"></div>`:""; };
+
+  // a caption needs room: below ~9% of the strip it collapses into mush, so it is dropped
+  const zlbl=(x,y,t)=>(y-x>=9?`<div class="zlbl" style="left:${x}%;right:${100-y}%">${t}</div>`:"");
+  const tight=p(hi)-p(lo)<26;     // the two CB labels would overlap - stack them instead
+
+  const flip=v2
+    ? (r.px<zB?zB:r.px>zT?zT:(r.px-zB<zT-r.px?zB:zT))
+    : inside
+    ? (e<=0?0:(r.band_pos<0.5-e?zB:r.band_pos>0.5+e?zT:(r.px-zB<zT-r.px?zB:zT)))
+    : (r.px>=hi?hi:lo);
+  const zoneName=v2?(r.px<=lo?"below the band":r.px<zB?`bottom ${ZO}`:r.px>=hi?"above the band"
+      :r.px>zT?`top ${ZO}`:`middle ${ZM} - no add`):!inside?"outside":(e<=0?"both legs":
+      r.band_pos<0.5-e?`bottom ${ZO}`:r.band_pos>0.5+e?`top ${ZO}`:`middle ${ZM}`);
+  const feeds=(r.feeds||[]).map(x=>x==="L"?"long":"short").join(" + ")||"nothing";
+  const thin=r.band_wide_pct>0&&r.band_wide_pct<round;
+  const trend=(st.w60>0&&r.band_wide_pct>0)
+    ? (r.band_wide_pct<st.w60*0.97?["narrowing","up"]
+      :r.band_wide_pct>st.w60*1.03?["widening","dn"]:["flat","dim"])
+    : ["-","dim"];
+
+  return `<div class="tiles">
+    ${tile("band width",r.band_wide_pct?r.band_wide_pct.toFixed(3)+"%":"-",
+      `${fpx(span)} · round trip ${round.toFixed(3)}%`,thin?"warnc":"dim")}
+    ${tile("price is",inside?(r.band_pos*100).toFixed(0)+"% up":"OUTSIDE",
+      inside?zoneName:(r.px>=hi?"above the band - the LONG is in profit"
+                               :"below the band - the SHORT is in profit"),
+      inside||v2?"":"warnc")}
+    ${v2?tile("next round feeds",feeds,zoneName,fed?"k-compress":"dim")
+        :tile("next round feeds",inside?feeds:"nothing",
+      inside?`${zoneName} of the band`:"only fires inside the band",
+      inside?"k-compress":"warnc")}
+    ${tile("cooldown",r.cool_left>0?dur(r.cool_left):"ready",
+      `every ${dur(c.cooldown_sec)}${c.cooldown_by_hand?" BY HAND":""}`,
+      r.cool_left>0?"dim":"up")}
+    ${tile(st.inside?"inside for":"outside for",st.run>0?dur(st.run):"-",
+      st.inShare>=0?`${(st.inShare*100).toFixed(0)}% of the last hour in`:"",
+      st.inside?"k-compress":"dim")}
+    ${tile("compressions",String(r.compresses),
+      `${f0(r.compress_usd)} added · ${trend[0]} this hour`,trend[1])}
+  </div>
+
+  <div class="meter">
+    ${zones}${buf}${rng}
+    ${tgt("L","#3fb27f")}${tgt("S","#e05a5a")}
+    <div class="edge" style="left:${p(lo)}%;background:var(--dn)"></div>
+    <div class="edge" style="left:${p(hi)}%;background:var(--up)"></div>
+    ${e<=0&&v2?`<div class="edge zq" style="left:${p(zB)}%" title="band midpoint: long adds under ${fpx(zB)}, short over it"></div>`:""}
+    ${e>0?`<div class="edge zq" style="left:${p(zB)}%"
+             title="long add line: under ${fpx(zB)}"></div>
+           <div class="edge zq" style="left:${p(zT)}%"
+             title="short add line: over ${fpx(zT)}"></div>`:""}
+    <div class="now" style="left:${p(r.px)}%;background:${inside?"var(--accent)":"var(--px)"}"></div>
+    ${tight
+      ? `<div class="lbl ${p(hi)>50?"r":""}" style="left:${p(hi)}%">band ${fpx(lo)} -
+          ${fpx(hi)}</div>`
+      : `<div class="lbl ${p(lo)>72?"r":""}" style="left:${p(lo)}%">CB short ${fpx(lo)}</div>
+         <div class="lbl ${p(hi)<28?"":"r"}" style="left:${p(hi)}%">CB long ${fpx(hi)}</div>`}
+    <div class="lbl ${p(r.px)>72?"r":""}" style="left:${p(r.px)}%;top:54px;
+      color:${inside?"var(--accent)":"var(--px)"}">
+      ${fpx(r.px)}${seen(r.px)?"":" (off the strip)"}</div>
+    ${v2?zlbl(p(a),p(zB),`long (${ZF})`)+zlbl(p(zB),p(zT),"no add")+zlbl(p(zT),p(b),`short (${ZF})`)
+      :e>0?zlbl(p(lo),p(zB),"long only")+zlbl(p(zB),p(zT),"both")
+          +zlbl(p(zT),p(hi),"short only"):""}
+  </div>
+  <div class="legend" style="margin-top:4px">
+    ${v2?`<span><i style="background:#2f2a4a"></i>add zones - long on the left, short on the
+      right, past the band too</span>
+    <span><i style="background:#3a3020;border:1px solid #6b5a35"></i>no add</span>`
+    :`<span><i style="background:#2f2a4a"></i>one-leg zones</span>
+    <span><i style="background:#3b3466"></i>both legs</span>`}
+    ${st.rhi>st.rlo?`<span><i style="background:#4a5768"></i>last 15m: ${fpx(st.rlo)} -
+      ${fpx(st.rhi)}</span>`:""}
+    <span><i style="background:#3fb27f"></i>long take${r.v3?"s (one per lot, nearest bright)":""}</span>
+    <span><i style="background:#e05a5a"></i>short take${r.v3?"s":""}</span>
+    <span class="faint">scale</span>
+    ${BANDZOOMS.map(x=>`<span class="tab ${x[0]===BANDZOOM?"on":""}" style="padding:2px 9px"
+      title="${esc(x[1])}" onclick="bandZoom('${x[0]}')">${x[0]}</span>`).join("")}
+  </div>
+
+  <div class="${inside||v2?"dim":"warnc"}" style="margin-top:8px">${v2
+    ? (fed?`${r.v3?"V3":"V2"}: the next round feeds the <b class="k-compress">${feeds}</b> only. Price would
+         have to ${mvTo(r.px,flip)} for that to stop.`
+          :`${r.v3?"V3":"V2"}: NO add here - the middle ${ZM} is left alone. Price would have to
+         ${mvTo(r.px,flip)} for an add to be due.`)
+    : inside
+    ? `Next round feeds <b class="k-compress">${feeds}</b>. Price would have to
+       ${mvTo(r.px,flip)} for that to change.`
+    : `Compression is IDLE - it only adds while price is strictly between the two averages.
+       Price would have to ${mvTo(r.px,flip)} for it to resume.`}</div>
+  ${thin?`<div class="warnc">THIN BAND - ${r.band_wide_pct.toFixed(3)}% is narrower than the
+    ${round.toFixed(3)}% round trip, so a market fill can land outside it and worsen the very
+    average it was meant to improve. The fill-time check is what stops that.</div>`:""}
+  <div style="margin-top:6px">${takeLines()}</div>
+  <div class="dim" style="margin-top:6px">${esc(r.compress_line)}</div>
+  <div class="${r.short_cap&&r.short_room<=0?"warnc":"dim"}">${esc(r.cap_line)}</div>
+  <div class="faint" style="margin-top:6px">
+    Compression adds REST as post-only limits - the long at the bid, the short at the ask - so a
+    fill pays the maker fee, and nothing is booked until it fills.
+    ${(r.rest||{}).L||(r.rest||{}).S
+      ? `<b class="k-compress">Resting now:
+         ${["L","S"].filter(k=>r.rest[k]).map(k=>`${k==="L"?"long":"short"}
+           ${f0((r.rest[k].qty||0)*r.px)} at ${fpx(r.rest[k].px)}`).join(", ")}</b>`
+      : "Nothing resting."}
+    The fill-time check stays on as a guard, but under post-only it is structurally unreachable:
+    the band requires price below CB long, and a resting bid is below the price. Skipped so far:
+    <b>${r.cb_skips.L} long / ${r.cb_skips.S} short</b>.
+    ${c.buffer_pct>0
+      ? `Buffer <b>${c.buffer_pct}%</b>: both edges pulled in to the darker zone, and nothing
+         is added between there and the cost basis.`
+      : `Buffer <b>off</b> - the plain CB short &lt; price &lt; CB long test.`}
+    Band width 15m ago <b>${st.w15?st.w15.toFixed(3)+"%":"-"}</b>, an hour ago
+    <b>${st.w60?st.w60.toFixed(3)+"%":"-"}</b>, now
+    <b>${r.band_wide_pct?r.band_wide_pct.toFixed(3)+"%":"-"}</b> - every compression narrows it,
+    and a leg taking profit and re-entering widens it again.
+  </div>`;
+}
+
+function legTable(r){
+  const row=(a,L)=>{
+    const prog=Math.max(0,Math.min(100,(L.pct/r.cfg.take_pct)*100));
+    const liqc=L.liq_away<3?"dn":L.liq_away<5?"warnc":"dim";
+    return `<tr>
+      <td>${a==="L"?"LONG":"SHORT"} <span class="faint">${a==="L"?"master":"sub"}</span></td>
+      <td>${f0(L.usd)}</td><td class="px">${fpx(L.cs)}</td>
+      <td class="${cls(L.net)}">${fs(L.net)}</td>
+      <td class="${cls(L.pct)}">${pc(L.pct)}
+        <div class="bar"><i style="width:${prog}%;background:${L.pct>=0?"#3fb27f":"#e05a5a"}"></i></div></td>
+      ${r.v3
+        ? `<td class="dim">${L.lots.length||"-"}</td>
+           <td class="dim">${L.next_take>0
+             ? `<b class="px">${fpx(L.next_take)}</b> <span class="faint">${mv(r.px,L.next_take)}${
+                 L.tp&&L.tp.px>0?" · resting":""}</span>` : "-"}</td>`
+        : `<td class="dim">${L.to_take>0?pc(L.to_take).replace("+","")+" to go":"<span class='up'>at the trigger</span>"}</td>`}
+      <td class="dim">${L.fills}</td>
+      <td class="${liqc}">${L.liq_px?fpx(L.liq_px):"-"}</td>
+      <td class="${liqc}">${L.liq_away?L.liq_away.toFixed(2)+"%":"-"}</td>
+      <td class="dim">${f0(a==="L"?r.reentry_l:r.reentry_s)}</td>
+      <td class="${(r.rest||{})[a]?"k-compress":"faint"}">${(r.rest||{})[a]
+        ? `${f0((r.rest[a].qty||0)*r.px)} @ ${fpx(r.rest[a].px)}
+           <span class="faint">${dur(r.rest[a].age||0)}</span>` : "-"}</td>
+      <td class="${L.sync_pnl?cls(L.sync_pnl):"faint"}">${L.sync_pnl?fs(L.sync_pnl):"-"}</td></tr>`;};
+  return `<table><thead><tr><th>leg</th><th>notional</th><th>cost basis</th><th>net</th>
+    <th>${r.v3?"whole-leg net %":`net % of ${r.cfg.take_pct}%`}</th>${r.v3
+      ?"<th>lots</th><th>next take (nearest lot)</th>":"<th>to the take</th>"}<th>fills</th><th>liq price</th>
+    <th>liq away</th><th>re-entry would be</th><th>resting (post-only)</th>
+    <th>sync p&l</th></tr></thead>
+    <tbody>${row("L",r.L)}${row("S",r.S)}</tbody></table>`;
+}
+
+// V3 only: every open lot, nearest its own take first. Each one closes by itself at
+// +TAKE% net of ITS cost; the rest of the leg stays open.
+function lotTable(r){
+  const rows=["L","S"].map(a=>{
+    const L=r[a];
+    if(!(L.qty>0)||!L.lots.length)
+      return `<tr><td>${a==="L"?"LONG":"SHORT"}</td><td colspan="8" class="faint">flat</td></tr>`;
+    return L.lots.map((l,i)=>{
+      const rest=i===0&&L.tp&&L.tp.px>0;
+      const prog=Math.max(0,Math.min(100,(l.pct/r.cfg.take_pct)*100));
+      return `<tr>
+        <td>${i===0?(a==="L"?"LONG":"SHORT"):""}</td>
+        <td class="dim">${i+1} of ${L.lots.length}</td>
+        <td>${f0(l.usd)}</td><td class="px">${fpx(l.px)}</td>
+        <td class="px"><b>${fpx(l.take)}</b></td>
+        <td class="dim">${mv(r.px,l.take)}</td>
+        <td class="${cls(l.pct)}">${pc(l.pct)}
+          <div class="bar"><i style="width:${prog}%;background:${l.pct>=0?"#3fb27f":"#e05a5a"}"></i></div></td>
+        <td class="dim">${l.t>0?dur(r.t_now-l.t):"-"}</td>
+        <td class="${rest?"k-compress":"faint"}">${rest?`take resting at ${fpx(L.tp.px)}`:"-"}</td></tr>`;
+    }).join("");}).join("");
+  return `<table><thead><tr><th>leg</th><th>lot</th><th>size</th><th>entry</th>
+    <th>its take</th><th>move needed</th><th>net % now (of ${r.cfg.take_pct}%)</th><th>held</th>
+    <th>order</th></tr></thead><tbody>${rows}</tbody></table>
+    <div class="faint" style="margin-top:6px">V3: each add is its own lot and is closed on its own
+    at +${r.cfg.take_pct}% net of its own cost - the rest of the leg stays open. A leg that came
+    over from V2 is ONE lot until it is taken. The resting (maker) take sits on the nearest lot;
+    the market take is the backstop.</div>`;
+}
+
+const EVKINDS=[["all","everything"],["take","takes & closes"],["compress","compression"],
+               ["guard","skips, syncs & holds"],["manual","by hand"]];
+let EVKIND="all", EVLEG="all", EVOPEN=null;
+function evFilter(k){ EVKIND=k; render(); }
+function evLeg(k){ EVLEG=k; render(); }
+function evOpen(id){ EVOPEN = (EVOPEN===id?null:id); render(); }
+
+const EV_GROUP={take:"take",close:"take",partial:"take","take-partial":"take",
+                compress:"compress",seed:"manual",reseed:"manual",reentry:"take",
+                restore:"guard",skip:"guard",sync:"guard"};
+const EV_LABEL={take:"TAKE",close:"closed by hand",partial:"part-closed",compress:"compression",
+                seed:"seed",reseed:"reseed",reentry:"re-entry",restore:"restored",
+                skip:"skipped",sync:"SYNC","take-partial":"partial take"};
+
+function events(r,nowT){
+  const all=r.events||[];
+  // running banked, computed oldest-first so each row can show the curve it produced
+  const asc=[...all].reverse(); let run=0; const runAt=new Map();
+  asc.forEach((e,i)=>{ run+=(e.net||0); runAt.set(i,run); });
+  const total=asc.length;
+  const counts={all:total,take:0,compress:0,guard:0,manual:0};
+  for(const e of all){ const g=EV_GROUP[e.kind]||"guard"; counts[g]=(counts[g]||0)+1; }
+  const legCounts={all:total,L:all.filter(e=>e.side==="L").length,
+                        S:all.filter(e=>e.side==="S").length};
+  const shown=all.filter(e=>(EVKIND==="all"||(EV_GROUP[e.kind]||"guard")===EVKIND)
+                          &&(EVLEG==="all"||e.side===EVLEG));
+  const chips=EVKINDS.map(([k,lbl])=>
+    `<span class="tab ${k===EVKIND?"on":""}" style="padding:2px 10px"
+      onclick="evFilter('${k}')">${lbl}<span class="faint"> ${counts[k]||0}</span></span>`).join("");
+  const legs=[["all","both legs"],["L","long"],["S","short"]].map(([k,lbl])=>
+    `<span class="tab ${k===EVLEG?"on":""}" style="padding:2px 10px"
+      onclick="evLeg('${k}')">${lbl}<span class="faint"> ${legCounts[k]}</span></span>`).join("");
+
+  const rows=shown.slice(0,EVENTS_SHOW).map((e)=>{
+    const idx=total-1-all.indexOf(e);
+    const g=EV_GROUP[e.kind]||"guard";
+    const big=g==="take"&&(e.kind==="take"||e.kind==="close");
+    const id="ev"+e.t+e.kind+e.side;
+    const age=nowT?dur(Math.max(0,nowT-e.t)):"";
+    const maker=(e.note||"").indexOf("maker fill")===0;
+    return `<tr class="evrow ${big?"big":""}" onclick="evOpen('${id}')"
+        style="border-left:3px solid ${big?"var(--up)":g==="compress"?"var(--accent)"
+               :g==="guard"?"var(--warn)":"transparent"}">
+      <td class="faint" style="white-space:nowrap">${hhmm(e.t)}
+        <span style="opacity:.6">${age?"&nbsp;"+age:""}</span></td>
+      <td class="k-${String(e.kind).replace("-","")}" style="font-weight:${big?600:400}">
+        ${EV_LABEL[e.kind]||e.kind}</td>
+      <td class="${e.side==="L"?"up":"dn"}" style="opacity:.75">${e.side==="L"?"long":"short"}</td>
+      <td>${e.usd?f0(e.usd):"-"}</td>
+      <td class="px">${fpx(e.px)}</td>
+      <td class="faint">${maker?"maker":(e.usd?"taker":"")}</td>
+      <td class="${e.net?cls(e.net):"faint"}" style="font-weight:${big&&e.net?600:400}">
+        ${e.net?fs(e.net):"-"}</td>
+      <td class="${cls(runAt.get(idx)||0)}" style="opacity:.7">${fs(runAt.get(idx)||0)}</td>
+      <td class="note">${esc(e.note)}</td></tr>`
+      + (EVOPEN===id?`<tr><td colspan="9" class="faint"
+          style="background:var(--panel2);padding:8px 12px;text-align:left">
+          qty <b>${e.qty}</b> &nbsp;·&nbsp; notional <b>${f0(e.usd)}</b> at
+          <b>${fpx(e.px)}</b> &nbsp;·&nbsp; ${new Date(e.t*1000).toLocaleString()}
+          ${e.net?` &nbsp;·&nbsp; booked <b class="${cls(e.net)}">${fs(e.net)}</b>`:""}
+          ${e.note?`<br>${esc(e.note)}`:""}</td></tr>`:"");
+  }).join("");
+
+  return `<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:8px">
+      ${chips}<span class="faint" style="margin:0 4px">·</span>${legs}
+      <span class="faint" style="margin-left:auto">${shown.length} of ${total}
+        ${shown.length>EVENTS_SHOW?`· showing the newest ${EVENTS_SHOW}`:""}
+        · click a row for the detail</span>
+    </div>
+    <div class="ev"><table><thead><tr><th>when</th><th>what</th><th>leg</th>
+      <th>notional</th><th>price</th><th>fee</th><th>booked</th><th>running</th>
+      <th>why</th></tr></thead>
+      <tbody>${rows||'<tr><td class="faint" colspan="9">nothing matches that filter</td></tr>'}
+      </tbody></table></div>`;
+}
+
+// ZIGZAG SWINGS on the balance curve. Walk the series tracking the running extreme and
+// record it the moment the curve retraces more than `thr` the other way, then flip. That
+// gives strictly alternating highs and lows, and `thr` is the only de-clutter knob needed -
+// a drift smaller than it never becomes a label, so a flat week stays clean while a day
+// with real moves gets all of them. Returns [{i, max}] oldest first, including the run
+// still in progress (its extreme so far is a label too - that is "where we are now").
+// The running high and low are tracked SEPARATELY. Tracking one "current extreme" looks
+// like it should work and does not: until the first flip there is no direction, both tests
+// stay live, the extreme just follows the cursor and the retrace is then measured between
+// adjacent samples, so it never trips and the whole curve comes back as one swing.
+function eqWhen(t,span){ const d=new Date(t*1000);
+  const hm=String(d.getHours()).padStart(2,"0")+":"+String(d.getMinutes()).padStart(2,"0");
+  return span>172800?d.toLocaleDateString(undefined,{month:"short",day:"numeric"})+" "+hm:hm; }
+
+function eqSwings(v,thr){
+  const n=v.length,out=[];
+  if(n<3||!(thr>0)) return out;
+  let dir=0,hi=0,lo=0;
+  for(let i=1;i<n;i++){
+    if(v[i]>=v[hi]) hi=i;
+    if(v[i]<=v[lo]) lo=i;
+    if(dir>=0&&v[hi]-v[i]>thr){ out.push({i:hi,max:true}); dir=-1; lo=i; }
+    else if(dir<=0&&v[i]-v[lo]>thr){ out.push({i:lo,max:false}); dir=1; hi=i; }
+  }
+  out.push(dir>=0?{i:hi,max:true}:{i:lo,max:false});
+  return out;
+}
+
+// Which swings get a number on them. The THRESHOLD is tuned up until the count fits, rather
+// than taking the biggest N swings: picking by size breaks the high-low-high alternation and
+// the chart then shows two peaks running with no trough between them.
+function eqLabels(v,times,sx,MAXLAB,MINGAP){
+  let gmax=0,gmin=0;
+  for(let i=1;i<v.length;i++){ if(v[i]>v[gmax]) gmax=i; if(v[i]<v[gmin]) gmin=i; }
+  const vr=(v[gmax]-v[gmin])||1;
+  let thr=vr*0.04,sw=eqSwings(v,thr);
+  for(let g=0;g<40&&sw.length>MAXLAB;g++){ thr*=1.25; sw=eqSwings(v,thr); }
+  sw.forEach((z,k)=>{ const pv=k>0?v[sw[k-1].i]:v[z.i],nx=k<sw.length-1?v[sw[k+1].i]:v[z.i];
+    z.key=Math.max(Math.abs(v[z.i]-pv),Math.abs(v[z.i]-nx)); });
+  // the peak and the trough are labelled whatever their prominence - a coarse threshold can
+  // walk straight past one when it sits mid-run
+  for(const g of [{i:gmax,max:true},{i:gmin,max:false}]){
+    const e=sw.find(z=>z.i===g.i);
+    if(e){ e.glob=true; e.key=1e9; } else sw.push({i:g.i,max:g.max,glob:true,key:1e9});
+  }
+  sw.sort((p,q)=>p.i-q.i);
+  for(let pass=0;pass<6;pass++){            // drop the weaker of any pair too close to read
+    let cut=-1,worst=Infinity;
+    for(let k=1;k<sw.length;k++){
+      if(Math.abs(sx(times[sw[k].i])-sx(times[sw[k-1].i]))>=MINGAP) continue;
+      const victim=sw[k-1].key<=sw[k].key?k-1:k;
+      if(sw[victim].glob) continue;
+      if(sw[victim].key<worst){ worst=sw[victim].key; cut=victim; }
+    }
+    if(cut<0) break;
+    sw.splice(cut,1);
+  }
+  for(let k=1;k<sw.length;k++){             // and keep the alternation the cull can break
+    if(sw[k].max!==sw[k-1].max) continue;
+    const a=sw[k-1],b=sw[k];
+    let drop;
+    if(a.glob&&!b.glob) drop=k;
+    else if(b.glob&&!a.glob) drop=k-1;
+    else drop=(a.max?(v[a.i]>=v[b.i]):(v[a.i]<=v[b.i]))?k:k-1;
+    sw.splice(drop,1); k--;
+  }
+  return {sw,gmax,gmin,vr};
+}
+
+function acctChart(e,W,botStart){
+  const all=(e.curve||[]).filter(r=>r&&r.length>=2&&r[1]>0);
+  if(all.length<2) return `<div class="faint">the balance chart needs a few samples -
+    it takes one a minute</div>`;
+  const span=(EQRANGES.find(x=>x[0]===EQRANGE)||["all",0])[1];
+  const tEnd=all[all.length-1][0];
+  const rows=span?all.filter(r=>r[0]>=tEnd-span):all;
+  if(rows.length<2) return `<div class="faint">no samples in the last ${EQRANGE} -
+    pick a wider range</div>`;
+  W=Math.max(640,W||1000); const H=196,PL=66,PR=12,PT=12,PB=24;
+  const t0=rows[0][0],t1=rows[rows.length-1][0];
+  const nAcct=Math.max(0,(rows[0].length||2)-2);
+  let lo=Infinity,hi=-Infinity;
+  for(const r of rows) for(let k=1;k<2+nAcct;k++){ lo=Math.min(lo,r[k]); hi=Math.max(hi,r[k]); }
+  if(hi===lo){ hi=lo+1; lo=Math.max(0,lo-1); }
+  // a balance never goes below zero, so the padding must not invent a negative axis label
+  const pad=(hi-lo)*0.10; lo=Math.max(0,lo-pad); hi+=pad;
+  const sx=scale(t0,t1,PL,W-PR), sy=scale(lo,hi,H-PB,PT);
+  let grid="";
+  for(let i=0;i<=4;i++){ const v=lo+(hi-lo)*i/4,y=sy(v);
+    grid+=`<line x1="${PL}" y1="${y}" x2="${W-PR}" y2="${y}" stroke="#1e2530"/>`
+        +`<text x="${PL-6}" y="${y+3.5}" fill="#5c6673" font-size="10"
+           text-anchor="end">${f0(v)}</text>`; }
+  for(let i=0;i<=5;i++){ const t=t0+(t1-t0)*i/5;
+    grid+=`<text x="${sx(t)}" y="${H-7}" fill="#5c6673" font-size="10"
+      text-anchor="middle">${(t1-t0)>86400?new Date(t*1000).toLocaleDateString(undefined,
+        {month:"short",day:"numeric"}):hhmm(t)}</text>`; }
+  const COL=["#5aa9e6","#8b7ff0"];
+  let lines="";
+  for(let k=0;k<nAcct;k++){
+    const pts=rows.map(r=>[sx(r[0]),sy(r[2+k])]);
+    lines+=`<path d="${path(pts)}" fill="none" stroke="${COL[k%COL.length]}"
+      stroke-width="1.1" stroke-opacity=".55" stroke-dasharray="4 3"/>`;
+  }
+  const tot=rows.map(r=>[sx(r[0]),sy(r[1])]);
+  // where the DL bot opened its first pair, so before and after are readable off one chart
+  let mark="";
+  if(botStart&&botStart>t0&&botStart<t1){
+    const x=sx(botStart).toFixed(1);
+    mark=`<line x1="${x}" y1="${PT}" x2="${x}" y2="${H-PB}" stroke="#3fb27f"
+       stroke-opacity=".5" stroke-dasharray="3 3"/>
+      <text x="${x}" y="${PT+10}" fill="#3fb27f" font-size="10" text-anchor="middle"
+       opacity=".85">DL started</text>`;
+  }
+  const a=rows[0][1],b=rows[rows.length-1][1],dv=b-a;
+  // ---- PEAK, TROUGH AND THE SWINGS BETWEEN, with their numbers on the chart ------------
+  const v=rows.map(r=>r[1]),times=rows.map(r=>r[0]);
+  const {sw,gmax,gmin,vr}=eqLabels(v,times,sx,9,58);
+  const placed=sw.map(z=>({x:sx(times[z.i]),i:z.i,max:z.max,glob:!!z.glob}));
+  let labs="";
+  for(const q of placed){
+    const y=sy(v[q.i]);
+    const big=q.glob;
+    const col=big?(q.max?"#3fb27f":"#e05c5c"):"#8d99a8";
+    // keep the text inside the plot: flip the anchor near either edge, and push a label
+    // that would sit off the top or bottom back inside
+    let tx=q.x,anch="middle";
+    if(tx<PL+30){ tx=PL+2; anch="start"; }
+    else if(tx>W-PR-30){ tx=W-PR-2; anch="end"; }
+    let ty=q.max?y-7:y+13;
+    if(ty<PT+9) ty=PT+9;
+    if(ty>H-PB-3) ty=H-PB-3;
+    labs+=`<circle cx="${q.x.toFixed(1)}" cy="${y.toFixed(1)}" r="${big?2.8:2}"
+        fill="${col}" ${big?'':'fill-opacity=".8"'}/>
+      <text x="${tx.toFixed(1)}" y="${ty.toFixed(1)}" fill="${col}"
+        font-size="${big?11:10}" font-weight="${big?"600":"400"}"
+        text-anchor="${anch}">${f0(v[q.i])}</text>`;
+    if(big) labs+=`<text x="${tx.toFixed(1)}" y="${(q.max?ty-11:ty+10).toFixed(1)}"
+        fill="${col}" font-size="9" fill-opacity=".75"
+        text-anchor="${anch}">${q.max?"peak":"low"} ${eqWhen(times[q.i],t1-t0)}</text>`;
+  }
+  return `<div style="display:flex;align-items:baseline;gap:14px;flex-wrap:wrap;margin-bottom:6px">
+      <span class="dim">over ${EQRANGE==="all"?"everything on file":"the last "+EQRANGE}:</span>
+      <span class="${cls(dv)}" style="font-size:16px">${fs(dv)}</span>
+      <span class="faint">${f2(a)} &rarr; ${f2(b)}${a>0?"  ("+(dv/a*100>=0?"+":"")
+        +(dv/a*100).toFixed(2)+"%)":""}</span>
+      <span class="faint">peak <b style="color:#3fb27f">${f2(v[gmax])}</b> ${eqWhen(times[gmax],t1-t0)}
+        &middot; low <b style="color:#e05c5c">${f2(v[gmin])}</b> ${eqWhen(times[gmin],t1-t0)}
+        &middot; range ${f2(vr)}${v[gmax]>0?" ("+(vr/v[gmax]*100).toFixed(1)+"%)":""}</span>
+      <span style="margin-left:auto">${EQRANGES.map(x=>
+        `<span class="tab ${x[0]===EQRANGE?"on":""}" style="padding:2px 9px;margin-left:4px;
+          display:inline-block" onclick="eqRange('${x[0]}')">${x[0]}</span>`).join("")}</span>
+    </div>
+    <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" style="height:${H}px">${grid}${mark}
+      <path d="${path(tot)}L${(W-PR).toFixed(1)} ${(H-PB).toFixed(1)}L${PL} ${(H-PB).toFixed(1)}Z"
+        fill="#3fb27f" fill-opacity=".07"/>
+      ${lines}
+      <path d="${path(tot)}" fill="none" stroke="#3fb27f" stroke-width="1.9"/>
+      ${labs}
+    </svg>
+    <div class="legend">
+      <span><i style="background:#3fb27f;height:3px"></i>total (master + sub)</span>
+      ${(e.names||[]).map((n,k)=>`<span><i style="background:${COL[k%COL.length]}"></i>
+        ${esc(n)}</span>`).join("")}
+      <span class="faint">spot USDC per account - under a unified account that IS the balance</span>
+    </div>`;
+}
+
+function acctPanel(d,W,botStart){
+  const e=d.equity||{};
+  if(!e.on) return `<div class="panel"><h2>Account</h2>
+    <div class="faint">off (--no-equity) - this page is making no network call at all</div></div>`;
+  if(!e.total) return `<div class="panel"><h2>Account</h2>
+    <div class="warnc">no account value yet${e.err?" - "+esc(e.err):""}</div>
+    <div class="faint">It is read from the public /info endpoint using the addresses in .env,
+      or taken straight from the HF dashboard's sample when that is fresh.</div></div>`;
+  const stale=e.age>300, share=e.total>0?d.margin/e.total*100:0;
+  const sc=share>75?"dn":share>50?"warnc":"dim";
+  const tile=(k,v,s,cl)=>`<div class="tile"><div class="k">${k}</div>
+    <div class="v ${cl||""}">${v}</div><div class="s">${s||"&nbsp;"}</div></div>`;
+  return `<div class="panel"><h2>Total account balance over time</h2>
+    <div class="tiles">
+      ${tile("total",f2(e.total),stale?`<span class="warnc">${dur(e.age)} old</span>`
+                                      :`${esc(e.src||"live")} · ${dur(e.age)} ago`,
+             stale?"warnc":"")}
+      ${tile("free",f2(e.free),"spot USDC not held")}
+      ${tile("as margin",f2(e.used),"posted on the exchange")}
+      ${tile("this bot's book",f0(d.book),`${f2(d.margin)} of margin at its leverage`)}
+      ${tile("book margin / account",share.toFixed(1)+"%",
+             "nothing caps the book - this is the number that moves",sc)}
+    </div>
+    ${e.per.length?`<table style="margin-top:10px"><thead><tr><th>account</th><th>spot USDC</th>
+      <th>free</th><th>as margin</th><th>in perps (mark)</th></tr></thead><tbody>
+      ${e.per.map(p=>`<tr><td>${esc(p.name)}</td><td>${f2(p.spot)}</td><td>${f2(p.free)}</td>
+        <td>${f2(p.used)}</td><td class="dim">${f2(p.perps)}</td></tr>`).join("")}
+      </tbody></table>`:""}
+    ${acctChart(e,W,botStart)}
+    ${stale?`<div class="warnc" style="margin-top:6px">This figure is ${dur(e.age)} old. The HF
+       dashboard was not running and the poll did not get through${e.err?" ("+esc(e.err)+")":""},
+       so treat it as the last known value, not as now.</div>`:""}
+    <div class="faint" style="margin-top:6px">Unified account: the spot USDC balance IS the whole
+      balance and the perp figure is the slice of it posted as collateral, so the two are not
+      added. Free is spot that is not held.</div></div>`;
+}
+
+// the body of the pairs view, with no panel chrome: it is rendered inside an expanded
+// fleet row rather than in the per-coin card, which no longer carries a pairs panel.
+function pairsBody(r,W){
+  const live=r.pair_live||{}, done=r.pairs||[];
+  if(!done.length&&!live.n) return "";
+  const bars=(()=>{
+    const rows=done.slice(0,40).reverse();
+    if(rows.length<1) return "";
+    const H=68,PL=66,PR=12,PT=8,PB=14;
+    const ww=Math.max(640,W||1000);
+    let lo=0,hi=0; for(const x of rows){ lo=Math.min(lo,x.net); hi=Math.max(hi,x.net); }
+    if(hi===lo){ hi=lo+1; lo-=1; }
+    const pad=(hi-lo)*0.12; lo-=pad; hi+=pad;
+    const sy=scale(lo,hi,H-PB,PT), zy=sy(0);
+    const w=(ww-PL-PR)/rows.length, bw=Math.max(2,Math.min(26,w*0.7));
+    let b=`<line x1="${PL}" y1="${zy}" x2="${ww-PR}" y2="${zy}" stroke="#39414e"/>`;
+    for(const v of [lo+pad,hi-pad]) b+=`<text x="${PL-6}" y="${sy(v)+3.5}" fill="#5c6673"
+      font-size="10" text-anchor="end">${fs(v)}</text>`;
+    rows.forEach((x,i)=>{ const cx=PL+w*(i+0.5), y=sy(x.net);
+      b+=`<rect x="${(cx-bw/2).toFixed(1)}" y="${Math.min(y,zy).toFixed(1)}"
+            width="${bw.toFixed(1)}" height="${Math.max(1,Math.abs(y-zy)).toFixed(1)}"
+            fill="${x.net>=0?"#3fb27f":"#e05a5a"}" fill-opacity=".8">
+            <title>pair #${x.n}  ${fs(x.net)}  ${dur(x.secs)}</title></rect>`; });
+    return `<svg viewBox="0 0 ${ww} ${H}" preserveAspectRatio="none"
+      style="height:${H}px;margin-bottom:8px">${b}</svg>`;})();
+  const row=(x,isLive)=>`<tr${isLive?' style="background:var(--panel2)"':""}>
+    <td>${isLive?`<b>#${x.n}</b> <span class="k-compress">open</span>`:`#${x.n}`}</td>
+    <td class="dim">${x.start?hhmm(x.start):"-"}</td>
+    <td class="dim">${dur(x.secs||0)}</td>
+    <td class="px">${fpx(x.px_open)} &rarr; ${fpx(x.px_close)}</td>
+    <td class="${cls(x.px_pct)}">${(x.px_pct>=0?"+":"")+(x.px_pct||0).toFixed(2)}%</td>
+    <td class="${cls(x.net)}${isLive?" hlcell":""}"><b>${fs(x.net)}</b></td>
+    ${isLive?`<td class="${cls(x.banked)}">${fs(x.banked)}</td>`:`<td class="faint">-</td>`}
+    <td class="dim">${x.takes_l}L / ${x.takes_s}S</td>
+    <td class="dim">${x.compresses} <span class="faint">(${f0(x.compress_usd)})</span></td>
+    <td class="dim">${f0(x.peak_book)}</td></tr>`;
+  const wins=done.filter(x=>x.net>0).length;
+  const sum=done.reduce((a,x)=>a+x.net,0);
+  return `
+    ${done.length?`<div class="dim" style="margin-bottom:6px">
+      ${done.length} closed · ${wins} up, ${done.length-wins} down ·
+      <span class="${cls(sum)}">${fs(sum)}</span> between them ·
+      median run ${dur(done.map(x=>x.secs).sort((a,b)=>a-b)[Math.floor(done.length/2)]||0)}
+      </div>`:`<div class="faint" style="margin-bottom:6px">no pair has closed yet - a pair ends
+      only when BOTH legs go flat, which is /close or /newpair</div>`}
+    ${bars}
+    <table><thead><tr><th>pair</th><th>started</th><th>ran</th><th>price</th><th>move</th>
+      <th>result</th><th>banked so far</th><th>takes</th><th>compressions</th>
+      <th>peak book</th></tr></thead><tbody>
+      ${live.n?row({...live,net:live.net},true):""}
+      ${done.map(x=>row(x,false)).join("")}
+    </tbody></table>
+    <div class="faint" style="margin-top:6px">A pair's RESULT is the change in banked across it,
+      and that is its whole P&L - a pair only ends when both legs are flat, so nothing is left
+      open to account for. The open pair's result includes its live legs; "banked so far" is the
+      part of it already closed. The fleet row's banked, takes and compress columns are LIFETIME
+      figures, not this pair's.</div>`;
+}
+
+const EQRANGES=[["1h",3600],["2h",7200],["4h",14400],["6h",21600],["24h",86400],["7d",604800],["all",0]];
+
+let EQRANGE="24h";
+
+function eqRange(v){ EQRANGE=v; render(); }
+
+function card(r){
+  const c=r.cfg;
+  const W=Math.max(640,(($("#card")||{}).clientWidth||1100)-34);
+  const tile=(k,v,s,cl)=>`<div class="tile"><div class="k">${k}</div>
+    <div class="v ${cl||""}">${v}</div><div class="s">${s||"&nbsp;"}</div></div>`;
+  const nl=Math.min(r.L.liq_away||99,r.S.liq_away||99);
+  return `
+  <div class="panel"><h2>${esc(r.ticker)} &nbsp;·&nbsp; pair #${r.pair_n}
+    ${r.pair_start?`<span class="faint">open ${dur(r.t_now-r.pair_start)}</span>`:""}
+    ${r.paused?'<span class="warnc">&nbsp;· PAUSED</span>':""}
+    ${r.halt?'<span class="dn">&nbsp;· HALTED</span>':""}</h2>
+    <div class="tiles">
+      ${tile("price",fpx(r.px),`${c.lev}x isolated · tick ${c.loop_sec}s`,"px")}
+      ${tile("banked",fs(r.banked),`${r.takes.L}L / ${r.takes.S}S takes`,cls(r.banked))}
+      ${tile("open legs",fs(r.open_net),"the two live legs, after fees",cls(r.open_net))}
+      ${tile("TOTAL",fs(r.pair_net),"banked + open legs - the whole P&L",cls(r.pair_net))}
+      ${(()=>{const pl=r.pair_live||{};
+        return `<div class="tile hero"><div class="k">this pair #${pl.n||r.pair_n}</div>
+          <div class="v ${pl.n?cls(pl.net):""}">${pl.n?fs(pl.net):"-"}</div>
+          <div class="s">${pl.n?`banked ${fs(pl.banked)} · ${pl.takes_l}L / ${pl.takes_s}S takes`
+                               :"no pair open"}</div>
+          ${/paper/.test(r.ticker)?"":`<button class="npbtn" onclick="newPair('${esc(r.ticker)}')"
+            title="close BOTH legs at market and start a fresh pair - asks you to confirm first">/newpair</button>`}</div>`;})()}
+      ${tile("L / S",esc(r.ls_ratio),r.balance?`balance ${(r.balance*100).toFixed(0)}%`:"",
+             r.balance&&r.balance<0.5?"warnc":"")}
+      ${tile("band",r.band_wide_pct?r.band_wide_pct.toFixed(2)+"%":"-",
+             "price: "+zoneTag(r),
+             r.band_where==="inside"?"k-compress":"dim")}
+      ${tile("next add",r.band_where==="inside"?(r.cool_left>0?dur(r.cool_left):"ready now"):"-",
+             `every ${dur(c.cooldown_sec)}${c.cooldown_by_hand?" (BY HAND)":""} · `
+             +`${r.compresses} so far`, c.cooldown_by_hand?"warnc":"")}
+      ${tile("nearest liq",nl<99?nl.toFixed(2)+"%":"-","no stop loss in this bot",
+             nl<3?"dn":nl<5?"warnc":"dim")}
+      ${tile("unit",f2(c.size_usd),`take +${c.take_pct}%${r.v3?" per add":""} · re-entry ${c.reentry_frac}x`)}
+      ${(()=>{const n=r.cb_edge.L[0]+r.cb_edge.S[0], t=r.cb_edge.L[1]+r.cb_edge.S[1];
+        return tile("maker edge", n?((t/n>=0?"+":"")+(t/n).toFixed(3)+"%"):"-",
+          `${r.maker_fills} maker / ${r.taker_fills} taker fills`,
+          n?(t/n>0?"up":"dn"):"dim");})()}
+      ${tile("short cap", r.short_cap?f0(r.short_cap):"off",
+             r.short_cap?(r.short_room>0?`${f0(r.short_room)} of room`
+                                        :"AT THE CAP - not being fed")+
+                         (r.short_capped?` · ${r.short_capped} held back`:"")
+                        :"nothing bounds the short",
+             r.short_cap&&r.short_room<=0?"warnc":"dim")}
+      ${tile("long cap", r.long_cap?f0(r.long_cap):"off",
+             r.long_cap?(r.long_room>0?`${f0(r.long_room)} of room`
+                                      :"AT THE CAP - not being fed")+
+                        (r.long_capped?` · ${r.long_capped} held back`:"")
+                       :"nothing bounds the long",
+             r.long_cap&&r.long_room<=0?"warnc":"dim")}
+      ${tile("cb skips",String(r.cb_skips.L+r.cb_skips.S),
+             `${r.cb_skips.L}L / ${r.cb_skips.S}S · buffer ${c.buffer_pct?c.buffer_pct+"%":"off"}`,
+             (r.cb_skips.L+r.cb_skips.S)?"warnc":"dim")}
+    </div></div>
+
+  <div class="panel"><h2>The band right now</h2>${meter(r)}</div>
+  <div class="panel"><h2>Both legs</h2>${legTable(r)}</div>
+  ${r.v3?`<div class="panel"><h2>Open lots - each one has its own take</h2>${lotTable(r)}</div>`:""}
+  ${plChart(r,W)?`<div class="panel"><h2>Banked, open legs and total over time</h2>
+     ${plChart(r,W)}</div>`:""}
+  <div class="panel"><h2>What happened</h2>${events(r,r.t_now)}</div>`;
+}
+
+// ---- the /newpair button (2026-12-14) -------------------------------------------------
+// Asks the bot for /newpair, shows the bot's OWN confirmation (sizes and what it banks), and
+// only then sends /yes. The bot reads its command file once a tick, so each step takes ~10s.
+const DLTOKEN=""; let NPBUSY=false;
+async function npSend(coin,cmd){
+  const r=await fetch("cmd",{method:"POST",headers:{"Content-Type":"application/json","X-DL-Token":DLTOKEN},
+    body:JSON.stringify({coin,cmd})});
+  if(!r.ok) throw new Error(await r.text());
+  return (await r.json()).t;
+}
+async function npWait(coin,cmd,t0){
+  for(let i=0;i<45;i++){
+    await new Promise(z=>setTimeout(z,1000));
+    try{ const r=await (await fetch("reply?coin="+encodeURIComponent(coin)+"&"+Date.now())).json();
+      if(r&&r.t>t0-1&&r.cmd===cmd) return r.reply; }catch(e){}
+  }
+  return null;
+}
+async function newPair(coin){
+  if(NPBUSY) return;
+  if(!confirm(coin+": ask the bot for /newpair?\nIt will show you what closing both legs banks before anything is sold.")) return;
+  NPBUSY=true;
+  try{
+    const t0=await npSend(coin,"/newpair");
+    const ask=await npWait(coin,"/newpair",t0);
+    if(ask===null){ alert(coin+": the bot did not answer within 45s - is it running? Nothing was closed."); return; }
+    if(!/send \/yes/.test(ask)){ alert(coin+": "+ask); return; }
+    if(!confirm(coin+" - the bot says:\n\n"+ask.replace(/send \/yes within 90s/,"")+"\n\nOK = close both legs now, Cancel = do nothing")) return;
+    const t1=await npSend(coin,"/yes");
+    const done=await npWait(coin,"/yes",t1);
+    alert(coin+": "+(done===null?"no answer to /yes within 45s - check the log or Telegram":done));
+  }catch(e){ alert(coin+": refused - "+e.message); }
+  finally{ NPBUSY=false; }
+}
+function render(){
+  const d=DATA; if(!d) return;
+  $("#t-banked").textContent=fs(d.banked);
+  $("#t-banked").className=cls(d.banked);
+  $("#t-open").textContent=fs(d.open_net);
+  $("#t-open").className=cls(d.open_net);
+  $("#t-net").textContent=fs(d.pair_net);
+  $("#t-net").className=cls(d.pair_net);
+  $("#t-long").textContent=f0(d.long_usd);
+  $("#t-short").textContent=f0(d.short_usd);
+  const e=d.equity||{};
+  $("#t-acct").textContent=e.total?f2(e.total):"-";
+  $("#t-acct").className=(e.total&&e.age>300)?"warnc":"";
+  $("#t-acct-age").textContent=(e.total&&e.age>300)?"  "+dur(e.age)+" old":"";
+  $("#clock").textContent=hhmm(d.t);
+  $("#warn").innerHTML=d.warn.length
+    ?`<div class="warn">${d.warn.map(w=>`<div>${esc(w)}</div>`).join("")}</div>`:"";
+  fleet(d.rows);
+  const live=d.rows.filter(r=>!r.error);
+  if(!live.length){ $("#tabs").innerHTML=""; $("#topchart").innerHTML="";
+    $("#card").innerHTML='<div class="panel faint">No DL_crypto state files in state/ yet. '
+      +'Start a bot with <b>python DL_crypto.py --BTC</b> and this page fills in.</div>'; return; }
+  if(!live.some(r=>r.ticker===SEL)) SEL=live[0].ticker;
+  tabs(live);
+  const r=live.find(x=>x.ticker===SEL); r.t_now=d.t;
+  const W=Math.max(640,(($("#card")||{}).clientWidth||1100)-34);
+  // The band chart moved above the fleet on 2026-12-06, so it is measured and filled
+  // separately from the card. It still follows the SELECTED coin, and the tabs that
+  // choose that coin are now BELOW it - hence the ticker in the heading, or the chart
+  // at the top of the page would not say which coin it is drawing.
+  const TW=Math.max(640,(($("#topchart")||{}).clientWidth||1100)-34);
+  $("#topchart").innerHTML=`<div class="panel"><h2>${esc(r.ticker)} &nbsp;\u00b7&nbsp; price against both cost bases</h2>${bandChart(r,TW)}</div>`;
+  $("#card").innerHTML=card(r)+acctPanel(d,W,r.pair_start||0);
+}
+
+async function poll(){
+  try{ const r=await fetch("data?"+Date.now()); DATA=await r.json(); render(); }
+  catch(e){ $("#clock").textContent="feed lost"; }
+  setTimeout(poll,2000);
+}
+poll();
+</script>
+</body></html>
