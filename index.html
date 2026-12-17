@@ -217,6 +217,15 @@ const FCOLS=[["x",""],["ticker","ticker"],["px","price"],["lusd","long $"],["lpc
 function fleet(rows){
   $("#fleet>thead").innerHTML="<tr>"+FCOLS.map(c=>`<th>${c[1]}</th>`).join("")+"</tr>";
   const FW=Math.max(640,(($("#fleet")||{}).clientWidth||1100)-60);
+  function trendTag(r){
+    // 2026-12-17: the regime instead of "running" - TREND UP / TREND DOWN / PROBATION / choppy
+    const g=(r.trend_gap>=0?"+":"")+(r.trend_gap||0).toFixed(2)+"% gap (2h vs 12h avg)";
+    if(!r.trend_on) return '<span class="up">running</span>';
+    if(r.trend_st>0) return `<span class="up" title="short adds paused · ${g}">TREND UP</span>`;
+    if(r.trend_st<0) return `<span class="dn" title="long adds paused · ${g}">TREND DOWN</span>`;
+    if(r.trend_lock) return `<span class="warnc" title="${r.trend_lock>0?"long":"short"} adds every 2x timer · ${g}">PROBATION ${r.trend_lock>0?"L":"S"}</span>`;
+    return `<span style="color:#9aa" title="no trend · ${g}">choppy</span>`;
+  }
   $("#fleet>tbody").innerHTML=rows.map(r=>{
     if(r.error) return `<tr><td></td><td class="tick">${esc(r.ticker)}</td>
       <td colspan="${FCOLS.length-2}" class="dn">unreadable state file (${esc(r.error)})</td></tr>`;
@@ -226,7 +235,8 @@ function fleet(rows){
       :!r.alive?'<span class="dn">stopped</span>'
       :r.paused?'<span class="warnc">paused</span>'
       :r.stale?'<span class="warnc">stale</span>'
-      :!r.compress_on?'<span class="warnc">no compress</span>':'<span class="up">running</span>';
+      :!r.compress_on?'<span class="warnc">no compress</span>'
+      :trendTag(r);
     const wh=zoneTag(r);
     return `<tr>
       <td class="xcell" title="pairs" onclick="togx('${esc(r.ticker)}')">${open?"\u25be":"\u25b8"}</td>
