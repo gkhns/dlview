@@ -66,6 +66,7 @@ tbody tr:hover{background:var(--panel2)}
 #askbox .ab-ok.long{background:#1d1630;color:#b48cff;border-color:#4b3a7a}
 #askbox .ab-ok.short{background:#301616;color:#ff7b7b;border-color:#7a3a3a}
 .npbtn.addl{color:#b48cff;border-color:#4b3a7a;background:#1d1630}.npbtn.addl:hover{background:#2a1f45}
+.npbtn.closel,.npbtn.closes{color:#e6edf3;border-color:#5a2a2a;background:#2a1212}.npbtn.closel:hover,.npbtn.closes:hover{background:#401818}
 .npbtn.adds{color:#ff7b7b;border-color:#7a3a3a;background:#301616}.npbtn.adds:hover{background:#452020}
 /* the OPEN PAIR's net - the figure that answers "is this pair up", as against the
    lifetime TOTAL beside it. Called out in both places it appears. */
@@ -1306,7 +1307,11 @@ function card(r){
           <button class="npbtn addl" onclick="addLot('${esc(r.ticker)}','long')"
             title="one lot, post-only limit at the best bid, cancelled after 60s if not filled - caps apply">/add long</button>
           <button class="npbtn adds" onclick="addLot('${esc(r.ticker)}','short')"
-            title="one lot, post-only limit at the best ask, cancelled after 60s if not filled - caps apply">/add short</button>`}</div>`;})()}
+            title="one lot, post-only limit at the best ask, cancelled after 60s if not filled - caps apply">/add short</button>
+          <button class="npbtn closel" onclick="closeLeg('${esc(r.ticker)}','long')"
+            title="close the WHOLE long leg at market, then reseed it at the base lot - asks you to confirm twice">/close long</button>
+          <button class="npbtn closes" onclick="closeLeg('${esc(r.ticker)}','short')"
+            title="close the WHOLE short leg at market, then reseed it at the base lot - asks you to confirm twice">/close short</button>`}</div>`;})()}
       ${tile("L / S",esc(r.ls_ratio),r.balance?`balance ${(r.balance*100).toFixed(0)}%`:"",
              r.balance&&r.balance<0.5?"warnc":"")}
       ${tile("band",r.band_wide_pct?r.band_wide_pct.toFixed(2)+"%":"-",
@@ -1410,6 +1415,25 @@ async function newPair(coin){
     const t1=await npSend(coin,"/yes");
     const done=await npWait(coin,"/yes",t1);
     noteBox(coin+" - /newpair",done===null?"No answer to /yes within 45s - check the log or Telegram":done);
+  }catch(e){ noteBox(coin,"Refused - "+e.message); }
+  finally{ NPBUSY=false; }
+}
+// ---- /close long | /close short (2026-12-18, owner): same two steps as /newpair, one leg ----
+async function closeLeg(coin,side){
+  if(NPBUSY) return;
+  if(!await askBox(coin+" - /close "+side,"Ask the bot to close the whole "+side+" leg?\nIt shows the size and what it banks first. The leg is reseeded with one base lot right after (unless paused).","Ask the bot","warn")) return;
+  NPBUSY=true;
+  try{
+    noteBox(coin+" - /close "+side,"Waiting for the bot (about 10s)...");
+    const t0=await npSend(coin,"/close "+side);
+    const ask=await npWait(coin,"/close "+side,t0);
+    if(ask===null){ noteBox(coin,"The bot did not answer within 45s - is it running? Nothing was closed."); return; }
+    if(!/send \/yes/.test(ask)){ noteBox(coin,ask); return; }
+    if(!await askBox(coin+" - the bot says",ask.replace(/send \/yes within 90s/,""),"Close the "+side+" leg now","danger")) return;
+    noteBox(coin+" - /close "+side,"Sending /yes...");
+    const t1=await npSend(coin,"/yes");
+    const done=await npWait(coin,"/yes",t1);
+    noteBox(coin+" - /close "+side,done===null?"No answer to /yes within 45s - check the log or Telegram":done);
   }catch(e){ noteBox(coin,"Refused - "+e.message); }
   finally{ NPBUSY=false; }
 }
