@@ -55,6 +55,7 @@ tbody tr:hover{background:var(--panel2)}
 .npbtn{margin-top:6px;background:#2a1f12;color:#f0b445;border:1px solid #6b5023;border-radius:4px;
   font:600 11px/1 inherit;padding:4px 9px;cursor:pointer}
 .npbtn:hover{background:#3a2a14}
+#fleet th.sortable{cursor:pointer;user-select:none}#fleet th.sortable:hover{color:#e6edf3}#fleet th.sorted{color:#f0b445}
 #askbox{display:none;position:fixed;bottom:16px;right:16px;width:340px;z-index:9999;background:#151a21;
   border:1px solid #3a4452;border-radius:8px;padding:12px 14px;box-shadow:0 8px 28px rgba(0,0,0,.55)}
 #askbox .ab-t{font-weight:700;font-size:13px;margin-bottom:6px;color:#e6edf3}
@@ -225,10 +226,35 @@ const esc=s=>String(s==null?"":s).replace(/[&<>]/g,c=>({"&":"&amp;","<":"&lt;","
 
 const FCOLS=[["x",""],["ticker","ticker"],["px","price"],["lusd","long $"],["lpct","long net"],
   ["susd","short $"],["spct","short net"],["band","band"],["where","price"],["cool","next add"],
-  ["banked","banked"],["open","open legs"],["total","TOTAL"],["takes","takes"],["lots","open lots"],["comp","compress"],["liq","nearest liq"],["st","state"]];
+  ["banked","banked"],["open","open legs"],["total","TOTAL"],["pair","this pair"],["lots","open lots"],["comp","compress"],["liq","nearest liq"],["st","state"]];
 
+// ---- sortable fleet table (2026-12-18, owner): click a header, click again to flip; remembered ----
+let FSORT=(()=>{try{return JSON.parse(localStorage.getItem("dl_fsort"))||null}catch(e){return null}})();
+let FROWS=[];
+const FKEY={ticker:r=>r.ticker, px:r=>r.px, lusd:r=>r.L.usd, lpct:r=>r.L.pct, susd:r=>r.S.usd, spct:r=>r.S.pct,
+  band:r=>r.band_wide_pct||0, where:r=>r.band_where||"", cool:r=>r.cool_left||0, banked:r=>r.banked,
+  open:r=>r.open_net, total:r=>r.pair_net, pair:r=>((r.pair_live||{}).n?r.pair_live.net:-1e9),
+  lots:r=>r.v3?r.L.lots.length+r.S.lots.length:0, comp:r=>r.compresses||0,
+  liq:r=>Math.min(r.L.liq_away||99,r.S.liq_away||99),
+  st:r=>r.halt?-9:!r.alive?-8:(r.trend_st||0)*2+(r.trend_lock?0.5*Math.sign(r.trend_lock):0)};
+function fsortBy(k){
+  if(!FKEY[k]) return;
+  FSORT=(FSORT&&FSORT.k===k)?(FSORT.d===1?{k,d:-1}:null):{k,d:typeof FKEY[k](FROWS.find(r=>!r.error)||{L:{},S:{},takes:{}})==="string"?1:-1};
+  try{localStorage.setItem("dl_fsort",JSON.stringify(FSORT))}catch(e){}
+  fleet(FROWS);
+}
 function fleet(rows){
-  $("#fleet>thead").innerHTML="<tr>"+FCOLS.map(c=>`<th>${c[1]}</th>`).join("")+"</tr>";
+  FROWS=rows;
+  if(FSORT&&FKEY[FSORT.k]){
+    const g=FKEY[FSORT.k];
+    rows=rows.slice().sort((a,b)=>{ if(a.error||b.error) return a.error?1:-1;
+      let x,y; try{x=g(a);y=g(b);}catch(e){return 0;}
+      return (typeof x==="string"?String(x).localeCompare(y):(x-y))*FSORT.d; });
+  }
+  $("#fleet>thead").innerHTML="<tr>"+FCOLS.map(c=>{
+    const on=FSORT&&FSORT.k===c[0], ar=on?(FSORT.d>0?" \u25b4":" \u25be"):"";
+    return FKEY[c[0]]?`<th class="sortable${on?" sorted":""}" title="click to sort (again: reverse, third: original order)" onclick="fsortBy('${c[0]}')">${c[1]}${ar}</th>`:`<th>${c[1]}</th>`;
+  }).join("")+"</tr>";
   const FW=Math.max(640,(($("#fleet")||{}).clientWidth||1100)-60);
   function trendTag(r){
     // 2026-12-17: the regime instead of "running" - TREND UP / TREND DOWN / PROBATION / choppy
@@ -263,7 +289,9 @@ function fleet(rows){
       <td class="${cls(r.banked)}">${fs(r.banked)}</td>
       <td class="${cls(r.open_net)}">${fs(r.open_net)}</td>
       <td class="${cls(r.pair_net)}"><b>${fs(r.pair_net)}</b></td>
-      <td class="dim">${r.takes.L}L / ${r.takes.S}S</td>
+      ${(()=>{const pl=r.pair_live||{};           // 2026-12-18 owner: "this pair" instead of takes
+        return pl.n?`<td class="${cls(pl.net)}" title="pair #${pl.n} · banked ${fs(pl.banked)} · ${pl.takes_l}L / ${pl.takes_s}S takes (all-time ${r.takes.L}L / ${r.takes.S}S)"><span class="faint">#${pl.n}</span> ${fs(pl.net)}</td>`
+                    :`<td class="dim">-</td>`;})()}
       <td class="dim">${r.v3?`${r.L.lots.length}L / ${r.S.lots.length}S`:"-"}${(()=>{const n=[...r.L.lots,...r.S.lots].filter(l=>l.armed).length;
         return n?` <span style="color:#f0b445" title="lots armed by the trailing take">${n} trail</span>`:"";})()}</td>
       <td class="dim">${r.compresses} <span class="faint">(${f0(r.compress_usd)})</span>
