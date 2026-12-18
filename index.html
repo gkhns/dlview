@@ -55,6 +55,8 @@ tbody tr:hover{background:var(--panel2)}
 .npbtn{margin-top:6px;background:#2a1f12;color:#f0b445;border:1px solid #6b5023;border-radius:4px;
   font:600 11px/1 inherit;padding:4px 9px;cursor:pointer}
 .npbtn:hover{background:#3a2a14}
+#fleet tr.xlrow>td{background:rgba(224,90,90,.13)}#fleet tr.xlrow>td:first-child{box-shadow:inset 3px 0 0 #e05a5a}
+.xlock{display:inline-block;background:#3a1515;color:#ff9a9a;border:1px solid #7a3a3a;border-radius:4px;padding:1px 6px;font-weight:700;font-size:11px;margin-right:4px}
 #fleet th.sortable{cursor:pointer;user-select:none}#fleet th.sortable:hover{color:#e6edf3}#fleet th.sorted{color:#f0b445}
 #askbox{display:none;position:fixed;bottom:16px;right:16px;width:340px;z-index:9999;background:#151a21;
   border:1px solid #3a4452;border-radius:8px;padding:12px 14px;box-shadow:0 8px 28px rgba(0,0,0,.55)}
@@ -236,7 +238,7 @@ const FKEY={ticker:r=>r.ticker, px:r=>r.px, lusd:r=>r.L.usd, lpct:r=>r.L.pct, su
   open:r=>r.open_net, total:r=>r.pair_net, pair:r=>((r.pair_live||{}).n?r.pair_live.net:-1e9),
   lots:r=>r.v3?r.L.lots.length+r.S.lots.length:0, comp:r=>r.compresses||0,
   liq:r=>Math.min(r.L.liq_away||99,r.S.liq_away||99),
-  st:r=>r.halt?-9:!r.alive?-8:(r.trend_st||0)*2+(r.trend_lock?0.5*Math.sign(r.trend_lock):0)};
+  st:r=>r.halt?-9:!r.alive?-8:((r.xlock||{}).on?10:0)+(r.trend_st||0)*2+(r.trend_lock?0.5*Math.sign(r.trend_lock):0)};
 function fsortBy(k){
   if(!FKEY[k]) return;
   FSORT=(FSORT&&FSORT.k===k)?(FSORT.d===1?{k,d:-1}:null):{k,d:typeof FKEY[k](FROWS.find(r=>!r.error)||{L:{},S:{},takes:{}})==="string"?1:-1};
@@ -277,7 +279,9 @@ function fleet(rows){
       :!r.compress_on?'<span class="warnc">no compress</span>'
       :trendTag(r);
     const wh=zoneTag(r);
-    return `<tr>
+    const xl=r.xlock||{};                                   // 2026-12-18 EXIT LOCK guardrail
+    const xtag=xl.on?`<span class="xlock" title="EXIT LOCK since ${xl.since?new Date(xl.since*1000).toLocaleTimeString():"-"}: the ${xl.loser==="L"?"LONG":"SHORT"} is losing, ${(+xl.ratio||0).toFixed(1)}x the other leg, trend against it. No NEW lot is armed for a take on either leg; lots already trailing may sell; adds and all other rules as usual.">\u{1F512} EXIT LOCK ${xl.loser==="L"?"L":"S"} ${(+xl.ratio||0).toFixed(1)}x</span> `:"";
+    return `<tr${xl.on?' class="xlrow"':""}>
       <td class="xcell" title="pairs" onclick="togx('${esc(r.ticker)}')">${open?"\u25be":"\u25b8"}</td>
       <td class="tick" onclick="pick('${esc(r.ticker)}')">${esc(r.ticker)}</td>
       <td class="px">${fpx(r.px)}</td>
@@ -297,7 +301,7 @@ function fleet(rows){
       <td class="dim">${r.compresses} <span class="faint">(${f0(r.compress_usd)})</span>
         ${(r.cb_skips.L+r.cb_skips.S)?`<span class="warnc">${r.cb_skips.L+r.cb_skips.S} skip</span>`:""}</td>
       <td class="${nl<3?"dn":nl<5?"warnc":"dim"}">${nl<99?nl.toFixed(1)+"%":"-"}</td>
-      <td>${st}</td></tr>`
+      <td>${xtag}${st}</td></tr>`
       + (open?`<tr class="exprow"><td colspan="${FCOLS.length}">
           <h3>${esc(r.ticker)} pairs</h3>
           ${pairsBody(r,FW)||'<div class="faint">no pair has opened yet</div>'}
