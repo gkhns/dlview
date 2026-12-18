@@ -55,6 +55,18 @@ tbody tr:hover{background:var(--panel2)}
 .npbtn{margin-top:6px;background:#2a1f12;color:#f0b445;border:1px solid #6b5023;border-radius:4px;
   font:600 11px/1 inherit;padding:4px 9px;cursor:pointer}
 .npbtn:hover{background:#3a2a14}
+#askbox{display:none;position:fixed;top:70px;right:16px;width:340px;z-index:9999;background:#151a21;
+  border:1px solid #3a4452;border-radius:8px;padding:12px 14px;box-shadow:0 8px 28px rgba(0,0,0,.55)}
+#askbox .ab-t{font-weight:700;font-size:13px;margin-bottom:6px;color:#e6edf3}
+#askbox .ab-m{white-space:pre-wrap;font-size:12px;line-height:1.45;color:#c4ccd6;margin-bottom:10px;max-height:50vh;overflow:auto}
+#askbox .ab-r{display:flex;gap:8px;justify-content:flex-end}
+#askbox button{font:600 12px/1 inherit;padding:7px 12px;border-radius:5px;cursor:pointer;border:1px solid #3a4452;background:#1b212a;color:#c4ccd6}
+#askbox .ab-ok.warn{background:#2a1f12;color:#f0b445;border-color:#6b5023}
+#askbox .ab-ok.danger{background:#3a1515;color:#ff8a8a;border-color:#7a3a3a}
+#askbox .ab-ok.long{background:#1d1630;color:#b48cff;border-color:#4b3a7a}
+#askbox .ab-ok.short{background:#301616;color:#ff7b7b;border-color:#7a3a3a}
+.npbtn.addl{color:#b48cff;border-color:#4b3a7a;background:#1d1630}.npbtn.addl:hover{background:#2a1f45}
+.npbtn.adds{color:#ff7b7b;border-color:#7a3a3a;background:#301616}.npbtn.adds:hover{background:#452020}
 /* the OPEN PAIR's net - the figure that answers "is this pair up", as against the
    lifetime TOTAL beside it. Called out in both places it appears. */
 .tile.hero{border-color:var(--accent);background:rgba(139,127,240,.10)}
@@ -1290,7 +1302,11 @@ function card(r){
           <div class="s">${pl.n?`banked ${fs(pl.banked)} · ${pl.takes_l}L / ${pl.takes_s}S takes`
                                :"no pair open"}</div>
           ${/paper/.test(r.ticker)?"":`<button class="npbtn" onclick="newPair('${esc(r.ticker)}')"
-            title="close BOTH legs at market and start a fresh pair - asks you to confirm first">/newpair</button>`}</div>`;})()}
+            title="close BOTH legs at market and start a fresh pair - asks you to confirm first">/newpair</button>
+          <button class="npbtn addl" onclick="addLot('${esc(r.ticker)}','long')"
+            title="one lot, post-only limit at the best bid, cancelled after 60s if not filled - caps apply">/add long</button>
+          <button class="npbtn adds" onclick="addLot('${esc(r.ticker)}','short')"
+            title="one lot, post-only limit at the best ask, cancelled after 60s if not filled - caps apply">/add short</button>`}</div>`;})()}
       ${tile("L / S",esc(r.ls_ratio),r.balance?`balance ${(r.balance*100).toFixed(0)}%`:"",
              r.balance&&r.balance<0.5?"warnc":"")}
       ${tile("band",r.band_wide_pct?r.band_wide_pct.toFixed(2)+"%":"-",
@@ -1357,20 +1373,59 @@ async function npWait(coin,cmd,t0){
   }
   return null;
 }
+// ---- in-page confirm / result box on the RIGHT (2026-12-18, owner): no browser popups --------
+function askBox(title,msg,okLabel,okCls){
+  return new Promise(res=>{
+    let b=document.getElementById("askbox");
+    if(!b){ b=document.createElement("div"); b.id="askbox"; document.body.appendChild(b); }
+    b.innerHTML=""; b.style.display="block";
+    const h=document.createElement("div"); h.className="ab-t"; h.textContent=title;
+    const m=document.createElement("div"); m.className="ab-m"; m.textContent=msg;
+    const row=document.createElement("div"); row.className="ab-r";
+    const done=v=>{ b.style.display="none"; res(v); };
+    if(okLabel){
+      const ok=document.createElement("button"); ok.className="ab-ok "+(okCls||""); ok.textContent=okLabel; ok.onclick=()=>done(true);
+      const no=document.createElement("button"); no.className="ab-no"; no.textContent="Cancel"; no.onclick=()=>done(false);
+      row.append(ok,no);
+    } else {
+      const cl=document.createElement("button"); cl.className="ab-no"; cl.textContent="Close"; cl.onclick=()=>done(true);
+      row.append(cl);
+    }
+    b.append(h,m,row);
+  });
+}
+const noteBox=(title,msg)=>askBox(title,msg,null);
 async function newPair(coin){
   if(NPBUSY) return;
-  if(!confirm(coin+": ask the bot for /newpair?\nIt will show you what closing both legs banks before anything is sold.")) return;
+  if(!await askBox(coin+" - /newpair","Ask the bot for /newpair?\nIt will show you what closing both legs banks before anything is sold.","Ask the bot","warn")) return;
   NPBUSY=true;
   try{
+    noteBox(coin+" - /newpair","Waiting for the bot (about 10s)...");
     const t0=await npSend(coin,"/newpair");
     const ask=await npWait(coin,"/newpair",t0);
-    if(ask===null){ alert(coin+": the bot did not answer within 45s - is it running? Nothing was closed."); return; }
-    if(!/send \/yes/.test(ask)){ alert(coin+": "+ask); return; }
-    if(!confirm(coin+" - the bot says:\n\n"+ask.replace(/send \/yes within 90s/,"")+"\n\nOK = close both legs now, Cancel = do nothing")) return;
+    if(ask===null){ noteBox(coin,"The bot did not answer within 45s - is it running? Nothing was closed."); return; }
+    if(!/send \/yes/.test(ask)){ noteBox(coin,ask); return; }
+    if(!await askBox(coin+" - the bot says",ask.replace(/send \/yes within 90s/,""),"Close both legs now","danger")) return;
+    noteBox(coin+" - /newpair","Sending /yes...");
     const t1=await npSend(coin,"/yes");
     const done=await npWait(coin,"/yes",t1);
-    alert(coin+": "+(done===null?"no answer to /yes within 45s - check the log or Telegram":done));
-  }catch(e){ alert(coin+": refused - "+e.message); }
+    noteBox(coin+" - /newpair",done===null?"No answer to /yes within 45s - check the log or Telegram":done);
+  }catch(e){ noteBox(coin,"Refused - "+e.message); }
+  finally{ NPBUSY=false; }
+}
+// ---- the /add long | /add short buttons (2026-12-18, owner) ------------------------------
+// Same path as /newpair: one line to the bot's command file; the bot answers with what it placed
+// (one lot, post-only limit at the touch, cancelled after 60s; caps and the fleet long cap apply).
+async function addLot(coin,side){
+  if(NPBUSY) return;
+  if(!await askBox(coin+" - /add "+side,"One lot, post-only limit at the touch, cancelled after 60s if not filled. Caps apply.","/add "+side,side==="long"?"long":"short")) return;
+  NPBUSY=true;
+  try{
+    noteBox(coin+" - /add "+side,"Waiting for the bot (about 10s)...");
+    const t0=await npSend(coin,"/add "+side);
+    const ans=await npWait(coin,"/add "+side,t0);
+    noteBox(coin+" - /add "+side,ans===null?"The bot did not answer within 45s - is it running? Check Telegram.":ans);
+  }catch(e){ noteBox(coin,"Refused - "+e.message); }
   finally{ NPBUSY=false; }
 }
 // ---- TRAILING (2026-12-16): every armed lot in the fleet, highlighted ----------------------
