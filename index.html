@@ -228,12 +228,12 @@ const esc=s=>String(s==null?"":s).replace(/[&<>]/g,c=>({"&":"&amp;","<":"&lt;","
 
 const FCOLS=[["x",""],["ticker","ticker"],["px","price"],["lusd","long $"],["lpct","long net"],
   ["susd","short $"],["spct","short net"],["band","band"],["where","price"],["cool","next add"],
-  ["banked","banked"],["open","open legs"],["total","TOTAL"],["pair","this pair"],["lots","open lots"],["comp","compress"],["liq","nearest liq"],["st","state"]];
+  ["banked","banked"],["open","open legs"],["total","TOTAL"],["pair","this pair"],["lots","open lots"],["comp","compress"],["liq","nearest liq"],["st","state"],["tfig","trend figures"]];
 
 // ---- sortable fleet table (2026-12-18, owner): click a header, click again to flip; remembered ----
 let FSORT=(()=>{try{return JSON.parse(localStorage.getItem("dl_fsort"))||null}catch(e){return null}})();
 let FROWS=[];
-const FKEY={ticker:r=>r.ticker, px:r=>r.px, lusd:r=>r.L.usd, lpct:r=>r.L.pct, susd:r=>r.S.usd, spct:r=>r.S.pct,
+const FKEY={tfig:r=>Math.abs(r.trend_gap||0), ticker:r=>r.ticker, px:r=>r.px, lusd:r=>r.L.usd, lpct:r=>r.L.pct, susd:r=>r.S.usd, spct:r=>r.S.pct,
   band:r=>r.band_wide_pct||0, where:r=>r.band_where||"", cool:r=>r.cool_left||0, banked:r=>r.banked,
   open:r=>r.open_net, total:r=>r.pair_net, pair:r=>((r.pair_live||{}).n?r.pair_live.net:-1e9),
   lots:r=>r.v3?r.L.lots.length+r.S.lots.length:0, comp:r=>r.compresses||0,
@@ -258,6 +258,29 @@ function fleet(rows){
     return FKEY[c[0]]?`<th class="sortable${on?" sorted":""}" title="click to sort (again: reverse, third: original order)" onclick="fsortBy('${c[0]}')">${c[1]}${ar}</th>`:`<th>${c[1]}</th>`;
   }).join("")+"</tr>";
   const FW=Math.max(640,(($("#fleet")||{}).clientWidth||1100)-60);
+  function trendFig(r){
+    // 2026-12-18 owner: the trend rule's live figures. START when |gap| >= 0.5%, normal END when
+    // gap < 0.2%, FAST END when price stays 0.3% the wrong side of the 2h avg for 12 bars (60 min),
+    // PROBATION ends when price holds the right side of the 2h avg for 3 bars (15 min).
+    if(!r.trend_on) return '<span class="faint">off</span>';
+    const g=r.trend_gap||0, ag=Math.abs(g), d=r.trend_f>0?(r.px/r.trend_f-1)*100:0;
+    const sg=v=>(v>=0?"+":"")+v.toFixed(2)+"%";
+    let gc=r.trend_st?(g*r.trend_st<0.2?"dn":"up"):(ag>=0.4?"warnc":"dim");
+    let out=`<span class="${gc}" title="gap between the 2h and 12h averages. Trend STARTS at 0.50%, ends under 0.20%">gap ${sg(g)}</span>`;
+    out+=` <span class="faint">/ ${r.trend_st?"end <0.20":"start 0.50"}</span>`;
+    let dc="dim", extra="";
+    if(r.trend_st){
+      const back=-d*r.trend_st;                       // how far price is on the WRONG side of the 2h avg
+      dc=back>=0.3?"dn":back>0?"warnc":"dim";
+      const c=r.trend_cnt||0;
+      extra=` · <span class="${c?"warnc":"faint"}" title="fast-exit clock: price ${"≥"}0.3% the wrong side of the 2h avg starts it; 12 bars of 5 min (60 min) ends the trend">clock ${c*5}/60m</span>`;
+    }else if(r.trend_lock){
+      const c=r.trend_rearm||0;
+      extra=` · <span class="warnc" title="probation ends when price holds the right side of the 2h avg for 15 min (3 bars), or the opposite trend starts">re-arm ${c*5}/15m</span>`;
+    }
+    out+=` · <span class="${dc}" title="price vs the 2h average${r.trend_st?" (fast exit at 0.30% the wrong side)":""}">vs 2h ${sg(d)}</span>`+extra;
+    return out;
+  }
   function trendTag(r){
     // 2026-12-17: the regime instead of "running" - TREND UP / TREND DOWN / PROBATION / choppy
     const g=(r.trend_gap>=0?"+":"")+(r.trend_gap||0).toFixed(2)+"% gap (2h vs 12h avg)";
@@ -301,7 +324,8 @@ function fleet(rows){
       <td class="dim">${r.compresses} <span class="faint">(${f0(r.compress_usd)})</span>
         ${(r.cb_skips.L+r.cb_skips.S)?`<span class="warnc">${r.cb_skips.L+r.cb_skips.S} skip</span>`:""}</td>
       <td class="${nl<3?"dn":nl<5?"warnc":"dim"}">${nl<99?nl.toFixed(1)+"%":"-"}</td>
-      <td>${xtag}${st}</td></tr>`
+      <td>${xtag}${st}</td>
+      <td>${trendFig(r)}</td></tr>`
       + (open?`<tr class="exprow"><td colspan="${FCOLS.length}">
           <h3>${esc(r.ticker)} pairs</h3>
           ${pairsBody(r,FW)||'<div class="faint">no pair has opened yet</div>'}
