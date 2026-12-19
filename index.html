@@ -49,6 +49,9 @@ tbody tr:hover{background:var(--panel2)}
 .tab.off{opacity:.5}
 .panel{background:var(--panel);border:1px solid var(--line);border-radius:8px;
        padding:9px 11px;margin-bottom:8px}
+.tfgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(380px,1fr));gap:12px}
+.tfbox{border:1px solid var(--line);border-radius:8px;padding:12px 14px}
+.tfbox.xl{border-color:#7a3a3a}
 .panel h2{margin:0 0 6px;font-size:10px;letter-spacing:.08em;text-transform:uppercase;
           color:var(--faint);font-weight:500}
 .tiles{display:flex;gap:7px;flex-wrap:wrap}
@@ -197,6 +200,7 @@ window.fetch=async function(u,o){
   <div id="trailpanel"></div>
   <div id="tabs"></div>
   <div id="card"></div>
+  <div id="trendfig"></div>
 </main>
 <footer>Read-only. This page never trades, never writes a state file and makes no network call.
 It reads state/DL_crypto_*.state only. &nbsp;|&nbsp; This bot has no stop loss and no size cap:
@@ -228,12 +232,12 @@ const esc=s=>String(s==null?"":s).replace(/[&<>]/g,c=>({"&":"&amp;","<":"&lt;","
 
 const FCOLS=[["x",""],["ticker","ticker"],["px","price"],["lusd","long $"],["lpct","long net"],
   ["susd","short $"],["spct","short net"],["band","band"],["where","price"],["cool","next add"],
-  ["banked","banked"],["open","open legs"],["total","TOTAL"],["pair","this pair"],["lots","open lots"],["comp","compress"],["liq","nearest liq"],["st","state"],["tfig","trend figures"]];
+  ["banked","banked"],["open","open legs"],["total","TOTAL"],["pair","this pair"],["lots","open lots"],["comp","compress"],["liq","nearest liq"],["st","state"]];
 
 // ---- sortable fleet table (2026-12-18, owner): click a header, click again to flip; remembered ----
 let FSORT=(()=>{try{return JSON.parse(localStorage.getItem("dl_fsort"))||null}catch(e){return null}})();
 let FROWS=[];
-const FKEY={tfig:r=>Math.abs(r.trend_gap||0), ticker:r=>r.ticker, px:r=>r.px, lusd:r=>r.L.usd, lpct:r=>r.L.pct, susd:r=>r.S.usd, spct:r=>r.S.pct,
+const FKEY={ticker:r=>r.ticker, px:r=>r.px, lusd:r=>r.L.usd, lpct:r=>r.L.pct, susd:r=>r.S.usd, spct:r=>r.S.pct,
   band:r=>r.band_wide_pct||0, where:r=>r.band_where||"", cool:r=>r.cool_left||0, banked:r=>r.banked,
   open:r=>r.open_net, total:r=>r.pair_net, pair:r=>((r.pair_live||{}).n?r.pair_live.net:-1e9),
   lots:r=>r.v3?r.L.lots.length+r.S.lots.length:0, comp:r=>r.compresses||0,
@@ -324,12 +328,74 @@ function fleet(rows){
       <td class="dim">${r.compresses} <span class="faint">(${f0(r.compress_usd)})</span>
         ${(r.cb_skips.L+r.cb_skips.S)?`<span class="warnc">${r.cb_skips.L+r.cb_skips.S} skip</span>`:""}</td>
       <td class="${nl<3?"dn":nl<5?"warnc":"dim"}">${nl<99?nl.toFixed(1)+"%":"-"}</td>
-      <td>${xtag}${st}</td>
-      <td>${trendFig(r)}</td></tr>`
+      <td>${xtag}${(()=>{const sh=r.sharp||{}, ago=sh.last?(Date.now()/1000-sh.last):1e9;
+        return ago<1800?`<span class="xlock" style="background:#2b2410;color:#f0b445;border-color:#7a6a2a" title="SHARP MOVE TRADE ${Math.round(ago/60)} min ago: ${sh.lots} lots taken at once -> ${sh.leg==="L"?"long":"short"} limit add ${sh.ok?"placed":"NOT placed"}. ${(sh.msg||"").replace(/"/g,"'")}">\u26a1 SHARP ${sh.leg==="L"?"L":"S"}${sh.ok?"":" \u2717"}</span> `:"";})()}${st}</td></tr>`
       + (open?`<tr class="exprow"><td colspan="${FCOLS.length}">
           <h3>${esc(r.ticker)} pairs</h3>
           ${pairsBody(r,FW)||'<div class="faint">no pair has opened yet</div>'}
         </td></tr>`:"");}).join("");
+}
+
+// ---- 2026-12-18 owner: TREND FIGURES - one small figure per ticker at the end of the page ----
+// Rule: START when |gap 2h vs 12h| >= 0.5%; normal END when gap < 0.2%; FAST END when price stays
+// >= 0.3% the wrong side of the 2h average for 60 min (12 x 5-min bars); after a fast end the hurt
+// leg is on PROBATION until price holds the right side of the 2h average for 15 min (3 bars).
+function tfGauge(label,v,lo,hi,marks,col,txt,W){
+  const H=30,x0=70,x1=W-48,X=t=>x0+(Math.max(lo,Math.min(hi,t))-lo)/(hi-lo)*(x1-x0),z=X(0),xv=X(v);
+  let g=`<text x="0" y="19" fill="#9aa" font-size="10">${label}</text>`;
+  g+=`<rect x="${x0}" y="10" width="${x1-x0}" height="12" rx="2" fill="#1a2028"/>`;
+  for(const m of marks) g+=`<line x1="${X(m.v)}" x2="${X(m.v)}" y1="6" y2="26" stroke="${m.c}" stroke-width="1.5" ${m.d?'stroke-dasharray="3,2"':""}><title>${m.t}</title></line>`
+    +(m.l?`<text x="${X(m.v)}" y="5" fill="${m.c}" font-size="8" text-anchor="middle">${m.l}</text>`:"");
+  g+=`<line x1="${z}" x2="${z}" y1="10" y2="22" stroke="#556"/>`;
+  g+=`<rect x="${Math.min(z,xv)}" y="12" width="${Math.max(2,Math.abs(xv-z))}" height="8" fill="${col}" opacity=".85"/>`;
+  g+=`<circle cx="${xv}" cy="16" r="3.5" fill="${col}"/>`;
+  g+=`<text x="${W}" y="20" fill="${col}" font-size="11" text-anchor="end" font-weight="700">${txt}</text>`;
+  return `<svg width="${W}" height="${H}" style="display:block">${g}</svg>`;
+}
+function tfClock(label,n,max,col,W){
+  const x0=70,x1=W-48,w=(x1-x0)*Math.min(1,n/max);
+  let g=`<text x="0" y="15" fill="#9aa" font-size="10">${label}</text>`
+    +`<rect x="${x0}" y="7" width="${x1-x0}" height="10" rx="2" fill="#1a2028"/>`
+    +`<rect x="${x0}" y="7" width="${w}" height="10" rx="2" fill="${col}"/>`;
+  for(let i=1;i<max/5;i++){const x=x0+(x1-x0)*i*5/max; g+=`<line x1="${x}" x2="${x}" y1="7" y2="17" stroke="#0d1117" stroke-width="1"/>`;}
+  g+=`<text x="${W}" y="16" fill="${col}" font-size="11" text-anchor="end" font-weight="700">${n}/${max}m</text>`;
+  return `<svg width="${W}" height="22" style="display:block">${g}</svg>`;
+}
+function trendPanel(rows){
+  // 2026-12-18 owner: one row per ticker, explanation once in the heading
+  const live=rows.filter(r=>!r.error&&r.trend_on);
+  if(!live.length) return "";
+  const p2=v=>Math.abs(v).toFixed(2)+"%";
+  const rk=r=>r.trend_st?2:r.trend_lock?1:0;
+  const list=[...live].sort((a,b)=>rk(b)-rk(a)||Math.abs(b.trend_gap||0)-Math.abs(a.trend_gap||0));
+  const trs=list.map(r=>{
+    const g=r.trend_gap||0, st=r.trend_st||0, lk=r.trend_lock||0;
+    let word,wc,bar,bc,txt;
+    if(st){
+      const c=(r.trend_cnt||0)*5; word=st>0?"TREND UP":"TREND DOWN"; wc=st>0?"#3fb950":"#ff6b6b";
+      if(c>0){bar=c/60; bc="#f0b445"; txt=`ends in ${60-c}m`;}
+      else{bar=Math.min(1,Math.abs(g)/1.5); bc=wc; txt=`strength ${p2(g)}`;}
+    }else if(lk){
+      const c=(r.trend_rearm||0)*5; word=`PROBATION ${lk>0?"L":"S"}`; wc="#f0b445";
+      bar=c/15; bc="#3fb950"; txt=`normal in ${15-c}m`;
+    }else{
+      word="no trend"; wc="#8b949e"; bar=Math.min(1,Math.abs(g)/0.5);
+      bc=bar>=0.8?"#f0b445":"#58a6ff"; txt=`${p2(g)} of 0.50% ${g>=0?"\u2191":"\u2193"}`;
+    }
+    const xl=(r.xlock||{}).on;
+    return `<tr${xl?' style="background:#2a1414"':""}>
+      <td style="font-size:17px;font-weight:700;padding:5px 10px;cursor:pointer;white-space:nowrap" onclick="pick('${esc(r.ticker)}')">${esc(r.ticker)}${xl?' \u{1F512}':""}</td>
+      <td style="font-size:16px;font-weight:800;color:${wc};padding:5px 10px;white-space:nowrap">${word}</td>
+      <td style="width:55%;padding:5px 10px"><div style="background:#1a2028;border-radius:5px;height:16px"><div style="width:${Math.round(bar*100)}%;height:100%;background:${bc};border-radius:5px"></div></div></td>
+      <td style="font-size:15px;font-weight:700;color:${bc};padding:5px 10px;white-space:nowrap;text-align:right">${txt}</td></tr>`;
+  }).join("");
+  return `<div class="panel"><h2>Trend status</h2>
+    <div style="font-size:12px;color:#9aa;margin:2px 0 8px;line-height:1.5">
+      <b style="color:#3fb950">TREND UP</b> = short adds paused &middot; <b style="color:#ff6b6b">TREND DOWN</b> = long adds paused &middot;
+      <b style="color:#f0b445">ends in</b> = price went back across its 2h average, trend ends if it stays there 60 min &middot;
+      <b style="color:#f0b445">PROBATION</b> = that leg adds slower until price holds its 2h average 15 min &middot;
+      <b>no trend</b> = both legs normal, bar = how close to a new trend (starts at 0.50%) &middot; \u{1F512} = exit lock</div>
+    <table style="width:100%;border-collapse:collapse">${trs}</table></div>`;
 }
 
 function tabs(rows){
@@ -1574,6 +1640,7 @@ function render(){
   $("#warn").innerHTML=d.warn.length
     ?`<div class="warn">${d.warn.map(w=>`<div>${esc(w)}</div>`).join("")}</div>`:"";
   fleet(d.rows);
+  $("#trendfig").innerHTML=trendPanel(d.rows);
   { const {out}=trailRows(d.rows); $("#t-trail").textContent=out.length?out.length+" lots":"0";
     $("#trailpanel").innerHTML=trailPanel(d.rows); }
   const live=d.rows.filter(r=>!r.error);
